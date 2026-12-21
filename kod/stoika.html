@@ -256,7 +256,8 @@ body.спит .луч,body.спит .карта,body.спит .стрелка i{
 .тряска{animation:тряска .3s ease-in-out 2}
 
 /* журнал */
-.низ{border-top:1px solid var(--hair);padding:10px var(--gut) 14px;font-size:14px;max-height:26vh;overflow:auto}
+/* журнал за день: только в настройках, на главном экране его нет (там видны имена читателей) */
+.низ{border-top:1px solid var(--hair);padding:10px 0 4px;margin-top:12px;font-size:14px;text-align:left}
 .низ .строка{display:flex;align-items:center;gap:16px}
 .низ h2{font-size:12px;font-weight:400;text-transform:uppercase;letter-spacing:.18em;opacity:var(--o3);margin:4px 0 6px}
 .низ ol{list-style:none;margin:0;padding:0}
@@ -312,11 +313,6 @@ body.спит .луч,body.спит .карта,body.спит .стрелка i{
 
 <main class="середина"><div class="карта" id="карта" aria-live="polite"></div></main>
 
-<div class="низ">
-  <h2>Сегодня на стойке</h2>
-  <ol id="журнал"></ol>
-</div>
-
 <div class="окно настройки" id="настройки" hidden><div class="внутри">
   <h2>Настройки стойки</h2>
   <p class="пояс" style="margin:0 0 16px">Открылись по служебному коду или бейджу сотрудника.</p>
@@ -331,6 +327,7 @@ body.спит .луч,body.спит .карта,body.спит .стрелка i{
   <div id="н-пин-пад" hidden style="margin:-4px 0 14px"><div class="пин-точки" id="н-пин-точки"></div><div class="пин-кнопки" id="н-пин-кнопки"></div></div>
   <div class="ряд"><span>Служебный код</span><span><code id="н-код"></code> <button class="кн мал" type="button" id="н-новый">Сменить</button></span></div>
   <div class="ряд" id="н-ошибки-ряд"><span id="н-ошибки"></span><button class="кн мал" type="button" data-дело="забыть">Убрать</button></div>
+  <div class="низ"><h2>Сегодня на стойке</h2><ol id="журнал"></ol></div>
   <div class="ряд"><span>Телефон вместо сканера: <b id="н-тел-статус">не подключён</b></span><span><button class="кн мал" type="button" id="н-тел">Подключить</button> <button class="кн мал" type="button" id="н-тел-откл" hidden>Отключить</button></span></div>
   <div id="н-тел-qr" class="тел-qr" hidden></div>
   <div class="ряд"><span>Вход планшета</span><button class="кн мал" type="button" data-дело="войти">Выйти и войти по QR</button></div>
@@ -1085,7 +1082,7 @@ function ошибкаДела(з,e){
     сигнал(true); рисоватьВерх();
     return экран('',{метка:['ждёт','Ещё не отправлено'],строки:['Сохранено','на планшете'],тело:путьИтога(з,з.тип==='выдать'?'срок '+срокПосле(з.дней):'отправлю позже')+
       '<p class="пояс акцент">Сервер об этом пока не знает: нет связи. В учёте книга числится по-старому.</p>'+
-      '<p class="пояс">Отправлю сам, как только связь вернётся. Вверху будет видно «Ждут отправки», в журнале — «ждёт связи».</p>'},8000);
+      '<p class="пояс">Отправлю сам, как только связь вернётся. Вверху будет видно «Ждут отправки», в журнале в настройках — «ждёт связи».</p>'},8000);
   }
   сигнал(false);
   экран('ошибка',{строки:['Не получилось'],тело:'<p class="пояс">'+э(e.message)+(режим==='сам'?'. Обратитесь к библиотекарю.':'')+'</p>'+кнопки(кнопка('сброс','Понятно'))},8000);
