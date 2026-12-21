@@ -113,10 +113,24 @@ def _isbn_формы(isbn: str) -> list[str]:
     return [ц] if len(ц) == 13 else []
 
 
+def _book24(isbn: str) -> dict:
+    т = _страница("https://book24.ru/search/?" + urllib.parse.urlencode({"q": isbn}))
+    м = re.search(r'data-b24-name="([^"]+)"', т)
+    if not м:
+        return {}
+    кусок = т[м.end():м.end() + 5000]
+    а = re.search(r'class="author-list__item[^"]*"[^>]*>([^<]+)<', кусок)
+    и = re.search(r'data-b24-brand="([^"]+)"', т[max(0, м.start() - 1500):м.end() + 1500])
+    к = {"название": re.sub(r"\s*\([^()]*#\d+\)\s*$", "", _текст(м.group(1))), "автор": _текст(а.group(1)) if а else ""}
+    if и:
+        к["издательство"] = _текст(и.group(1))
+    return к
+
+
 def _магазины(isbn: str) -> dict:
     """Русские книжные магазины по ISBN: Лабиринт, потом Читай-город, обе записи номера. Только название и автор."""
     for номер in _isbn_формы(isbn):
-        for где in (_лабиринт, _читай_город):
+        for где in (_лабиринт, _читай_город, _book24):
             try:
                 к = где(номер)
             except Exception:                           # noqa: BLE001 — внешний источник, молчим
@@ -684,8 +698,84 @@ async def принтер_готово(ключ: str = "", id: int = 0, key: str 
     _плата(ключ or key)
     _печать_схема()
     with б.бд() as c:
-        c.execute("UPDATE стойка_печать SET готово=? WHERE id=?", (time.time(), id))
+        c.execute("UPDATE стойка_печать SET готово=?, ссылка='' WHERE id=?", (time.time(), id))   # в ссылке бейджа — его токен
     return {"ок": True}
+
+
+# ── Бейджи на принтере-котике (21.12.2026). Только администрация: новый бейдж отменяет прежний бейдж человека.
+#    Выпуск тот же, что на странице «Бейджи» сайта (/api/бейджи/выпустить), печать — через очередь котика.
+@б.app.get("/стойка/бейджи", response_class=HTMLResponse)
+async def стойка_бейджи_стр(request: Request):
+    u = б._пользователь(request)
+    if not u:
+        return RedirectResponse("../вход?куда=" + urllib.parse.quote("стойка/бейджи", safe=""), status_code=303)
+    if u["роль"] not in ("владелец", "админ"):
+        return HTMLResponse("<p>Печать бейджей — только для администрации.</p>", status_code=403)
+    return HTMLResponse(_БЕЙДЖИ_HTML, headers={"Cache-Control": "no-store"})
+
+
+@б.app.get("/api/стойка/бейджи/люди")
+async def стойка_бейджи_люди(request: Request, q: str = ""):
+    б._админ(request)
+    q = q.strip()
+    if len(q) < 2:
+        return []
+    with б.бд() as c:                                  # lower() в SQLite не знает кириллицу — сравниваем в Python
+        ряды = c.execute("SELECT id, имя, логин, группа, роль FROM пользователи WHERE активен=1 ORDER BY имя").fetchall()
+    q = q.casefold()
+    return [dict(r) for r in ряды if q in (r["имя"] or "").casefold() or q in (r["логин"] or "").casefold()][:20]
+
+
+_РОЛИ_РУС = {"владелец": "администрация", "админ": "администрация", "библиотекарь": "библиотекарь",
+             "помощник": "помощник библиотеки", "читатель": "читатель"}
+
+
+@б.app.post("/api/стойка/бейджи/печать")
+async def стойка_бейджи_печать(данные: dict, request: Request):
+    """Выпустить новые бейджи (прежние перестают действовать) и поставить их в очередь котика."""
+    б._админ(request)
+    _печать_схема()
+    о = await б.api_бейджи_выпустить({"ids": данные.get("ids") or []}, request)
+    сейчас = time.time()
+    with б.бд() as c:
+        for бдж in о["бейджи"]:
+            ч = c.execute("SELECT имя, логин, группа, роль FROM пользователи WHERE id=?", (бдж["id"],)).fetchone()
+            кто = " · ".join(х for х in ((ч["имя"] or ч["логин"]), ч["группа"] or _РОЛИ_РУС.get(ч["роль"], "")) if х)
+            c.execute("INSERT INTO стойка_печать(код,название,ссылка,создано,кто) VALUES(?,?,?,?,?)",
+                      (f"БЕЙДЖ №{бдж['номер']}", кто, бдж["ссылка"], сейчас, "бейдж"))
+    return {"ок": True, "напечатано": len(о["бейджи"]), "на_связи": time.time() - _принтер_видели < 30}
+
+
+_БЕЙДЖИ_HTML = r"""<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Бейджи на принтере-котике</title><meta name="robots" content="noindex">
+<style>body{font:17px/1.45 system-ui,sans-serif;max-width:640px;margin:24px auto;padding:0 16px;color:#16191b}
+h1{font-size:26px;margin:0 0 6px}p{margin:6px 0}.тихо{opacity:.65;font-size:15px}input{width:100%;font:inherit;padding:10px 12px;border:1px solid #bbb;border-radius:10px;box-sizing:border-box}
+ul{list-style:none;padding:0;margin:10px 0}li{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid #e3e3e3}li label{flex:1}
+li small{opacity:.6}button{font:inherit;padding:10px 18px;border-radius:999px;border:0;background:#326acf;color:#fff;cursor:pointer}
+button:disabled{opacity:.4}#выбраны li{border:0;padding:2px 0}.итог{margin-top:12px;font-weight:600}.ош{color:#b3261e}</style></head><body>
+<h1>Бейджи на принтере-котике</h1>
+<p class="тихо">Найдите людей, отметьте и нажмите «Напечатать». Каждому выпускается новый бейдж, <b>прежний перестаёт действовать</b>.</p>
+<input id="q" placeholder="Фамилия или логин" autocomplete="off"><ul id="список"></ul>
+<p><b>Выбраны:</b></p><ul id="выбраны"><li class="тихо">пока никого</li></ul>
+<button id="печать" disabled>Напечатать на котике</button><p id="итог" class="итог"></p>
+<script>
+const $=s=>document.querySelector(s), выбор=new Map(); let т=0;
+const э=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function рисоватьВыбор(){ $('#выбраны').innerHTML=выбор.size?[...выбор.values()].map(ч=>'<li>'+э(ч.имя||ч.логин)+' <small>'+э(ч.группа||ч.роль)+'</small></li>').join(''):'<li class="тихо">пока никого</li>'; $('#печать').disabled=!выбор.size; }
+$('#q').addEventListener('input',()=>{ clearTimeout(т); т=setTimeout(async()=>{ const q=$('#q').value.trim(); if(q.length<2){ $('#список').innerHTML=''; return; }
+  const r=await fetch('../api/стойка/бейджи/люди?q='+encodeURIComponent(q),{credentials:'same-origin'}); const л=r.ok?await r.json():[];
+  $('#список').innerHTML=л.map(ч=>'<li><input type="checkbox" id="ч'+ч.id+'" data-id="'+ч.id+'"'+(выбор.has(ч.id)?' checked':'')+' style="width:auto"><label for="ч'+ч.id+'">'+э(ч.имя||ч.логин)+' <small>'+э([ч.группа,ч.роль,ч.логин].filter(Boolean).join(' · '))+'</small></label></li>').join('')||'<li class="тихо">никого не нашёл</li>';
+  $('#список').querySelectorAll('input').forEach(и=>{ const ч=л.find(х=>х.id==и.dataset.id); и.addEventListener('change',()=>{ и.checked?выбор.set(ч.id,ч):выбор.delete(ч.id); рисоватьВыбор(); }); });
+},250); });
+$('#печать').addEventListener('click',async()=>{
+  if(!confirm('Выпустить новые бейджи ('+выбор.size+')? Прежние бейджи этих людей перестанут действовать.')) return;
+  $('#печать').disabled=true; $('#итог').className='итог'; $('#итог').textContent='Отправляю…';
+  try{ const r=await fetch('../api/стойка/бейджи/печать',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids:[...выбор.keys()]})});
+    const j=await r.json(); if(!r.ok) throw new Error(j.detail||'не получилось');
+    $('#итог').textContent='Готово: '+j.напечатано+'. '+(j.на_связи?'Котик сейчас напечатает.':'Котик не на связи — напечатает, как только включится.'); выбор.clear(); рисоватьВыбор(); }
+  catch(e){ $('#итог').className='итог ош'; $('#итог').textContent='Ошибка: '+e.message; $('#печать').disabled=false; }
+});
+</script></body></html>"""
 
 
 _ВХОД_HTML = r"""<!doctype html>
