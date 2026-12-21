@@ -636,6 +636,10 @@ def _печать_схема() -> None:
         c.execute("CREATE TABLE IF NOT EXISTS стойка_печать (id INTEGER PRIMARY KEY AUTOINCREMENT, код TEXT NOT NULL, "
                   "название TEXT NOT NULL DEFAULT '', ссылка TEXT NOT NULL, создано REAL NOT NULL, взято REAL NOT NULL DEFAULT 0, "
                   "готово REAL NOT NULL DEFAULT 0, кто TEXT NOT NULL DEFAULT '')")
+        try:                                            # сколько раз плата уже брала задание: больше трёх не отдаём
+            c.execute("ALTER TABLE стойка_печать ADD COLUMN попыток INTEGER NOT NULL DEFAULT 0")
+        except Exception:                               # noqa: BLE001 — колонка уже есть
+            pass
     _схема_печати = True
 
 
@@ -673,7 +677,7 @@ async def стойка_печать(данные: dict, request: Request):
     u = б._персонал(request)
     _печать_схема()
     коды = [str(к).strip()[:40] for к in (данные.get("коды") or []) if str(к).strip()][:50]
-    сейчас, поставлено = time.time(), 0
+    сейчас, поставлено, повтор = time.time(), 0, 0
     with б.бд() as c:
         for код in коды:
             к = c.execute("SELECT название FROM книги WHERE код=?", (код,)).fetchone()
@@ -682,11 +686,12 @@ async def стойка_печать(данные: dict, request: Request):
             if not к:
                 continue
             if c.execute("SELECT 1 FROM стойка_печать WHERE код=? AND создано>?", (код, сейчас - 60)).fetchone():
+                повтор += 1
                 continue
             c.execute("INSERT INTO стойка_печать(код,название,ссылка,создано,кто) VALUES(?,?,?,?,?)",
                       (код, к["название"] or "", f"{б.ПУБЛ_БАЗА}/book/{urllib.parse.quote(код)}", сейчас, u["логин"] or ""))
             поставлено += 1
-    return {"ок": True, "поставлено": поставлено, "на_связи": time.time() - _принтер_видели < 30}
+    return {"ок": True, "поставлено": поставлено, "повтор": повтор, "на_связи": time.time() - _принтер_видели < 30}
 
 
 @б.app.get("/api/принтер/задание")
@@ -701,11 +706,12 @@ async def принтер_задание(ключ: str = "", key: str = ""):
     _печать_схема()
     сейчас = time.time()
     with б.бд() as c:
-        з = c.execute("SELECT * FROM стойка_печать WHERE готово=0 AND взято<? AND создано>? ORDER BY id LIMIT 1",
-                      (сейчас - 120, сейчас - 7 * 86400)).fetchone()
+        # не подтверждённое задание отдаём ещё раз, но не больше трёх раз всего: застрявшая наклейка не должна печататься бесконечно
+        з = c.execute("SELECT * FROM стойка_печать WHERE готово=0 AND взято<? AND создано>? AND попыток<3 ORDER BY id LIMIT 1",
+                      (сейчас - 120, сейчас - 2 * 86400)).fetchone()
         if not з:
             return Response(status_code=204)
-        c.execute("UPDATE стойка_печать SET взято=? WHERE id=?", (сейчас, з["id"]))
+        c.execute("UPDATE стойка_печать SET взято=?, попыток=попыток+1 WHERE id=?", (сейчас, з["id"]))
     название = re.sub(r"\s+", " ", з["название"])[:90]
     return Response(f"qr 1\n{з['ссылка']}\n{название}\n{з['код']}\n", media_type="text/plain; charset=utf-8",
                     headers={"X-Job": str(з["id"]), "Cache-Control": "no-store"})
@@ -1040,6 +1046,25 @@ async def стойка_продлить_книги(данные: dict, request: 
 
 
 _р = next(r for r in reversed(б.app.router.routes) if getattr(r, "path", "") == "/api/продлить")
+б.app.router.routes.remove(_р)
+б.app.router.routes.insert(0, _р)
+
+
+@б.app.post("/api/вернуть")
+async def стойка_вернуть(данные: dict, request: Request):
+    """На стойке книгу, которая и так на полке, «возвратом» не принимаем: это лишняя запись в журнале и путаница."""
+    б._персонал(request)
+    if _режим(request):
+        коды = б._коды(данные)
+        with б.бд() as c:
+            for код in коды:
+                к = c.execute("SELECT название, статус FROM книги WHERE код=?", (код,)).fetchone()
+                if к and к["статус"] == "на полке":
+                    raise HTTPException(409, f"«{к['название']}» уже в библиотеке, сдавать не нужно" + (f" ({код})" if len(коды) > 1 else ""))
+    return await б.api_вернуть(данные, request)
+
+
+_р = next(r for r in reversed(б.app.router.routes) if getattr(r, "path", "") == "/api/вернуть")
 б.app.router.routes.remove(_р)
 б.app.router.routes.insert(0, _р)
 
