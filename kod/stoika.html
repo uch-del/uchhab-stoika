@@ -55,12 +55,6 @@ body.спит .верх::before{animation-play-state:paused}
 :root[data-фон="новогодний"] .шаги li.сейчас i{background:#D9343A;color:#fff;position:relative;overflow:visible}
 :root[data-фон="новогодний"] .шаги li.сейчас i::before{content:"";position:absolute;top:-5px;left:50%;width:8px;height:5px;margin-left:-4px;background:#C9A227;border-radius:2px 2px 0 0}
 :root[data-фон="новогодний"] .шаги li.да i{color:#2F8F5B;box-shadow:inset 0 0 0 1px #2F8F5B}
-:root[data-фон="новогодний"] .кн.главная::before{content:"";position:absolute;inset:-3px;border-radius:inherit;padding:3px;pointer-events:none;
-  background:repeating-linear-gradient(135deg,#D9343A 0 10px,#ffffff 10px 20px);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;opacity:.9}
-:root[data-фон="новогодний"] .кн.главная{position:relative}
-:root[data-фон="новогодний"] .дни .кн[aria-pressed=true]{background:#D9343A;color:#fff}
-:root[data-фон="новогодний"] .путь-кн{position:relative;overflow:hidden}
-:root[data-фон="новогодний"] .путь-кн::after{content:"";position:absolute;right:-6px;top:-6px;width:64px;height:64px;background:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Cg stroke=%22%232E7D4F%22 stroke-width=%222%22 stroke-linecap=%22round%22%3E%3Cpath d=%22M64 8 L18 40%22/%3E%3Cpath d=%22M52 16l-6-10M44 22l-8-10M36 27l-8-9M28 33l-8-8M52 16l10 4M44 22l11 4M36 27l11 5M28 33l10 6%22/%3E%3C/g%3E%3Ccircle cx=%2230%22 cy=%2246%22 r=%226%22 fill=%22%23D9343A%22/%3E%3Crect x=%2228%22 y=%2238%22 width=%224%22 height=%223%22 fill=%22%23C9A227%22/%3E%3Ccircle cx=%2248%22 cy=%2230%22 r=%224.5%22 fill=%22%236E8BFF%22/%3E%3Crect x=%2246.5%22 y=%2224%22 width=%223%22 height=%222.5%22 fill=%22%23C9A227%22/%3E%3C/svg%3E") no-repeat center/contain;pointer-events:none;opacity:.95}
 *,*::before,*::after{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:var(--ff);font-weight:400;-webkit-user-select:none;user-select:none;overflow:hidden;-webkit-font-smoothing:antialiased}
 body{display:flex;flex-direction:column;font-size:clamp(16px,1.6vw,22px);line-height:1.45}
@@ -137,10 +131,10 @@ input{font:inherit;color:inherit}
 .пути.четыре .путь-кн{padding:16px 18px 14px}.пути.четыре .путь-кн svg{width:30px;height:30px;margin-bottom:2px}
 .пути.четыре .путь-кн b{font-size:clamp(24px,2.5vw,34px)}
 .путь-кн.мои svg{color:var(--accent)}.путь-кн.продл svg{color:var(--ok)}
-.помощь{margin-top:14px;display:flex;align-items:center;gap:12px;font-size:15px;opacity:.9}
+.помощь{margin-top:14px;display:flex;align-items:center;gap:12px;font-size:17px}
 .помощь .кн{flex:none}
 .сводка{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-.сводка button{font:inherit;font-size:15px;border:0;border-radius:999px;padding:8px 14px;background:var(--surface);color:var(--fg);box-shadow:inset 0 0 0 1px var(--hair)}
+.сводка button{font:inherit;font-size:17px;min-height:48px;border:0;border-radius:999px;padding:10px 18px;background:var(--surface);color:var(--fg);box-shadow:inset 0 0 0 1px var(--hair)}
 .сводка button b{font-weight:600;margin-left:4px}.сводка button.горит{box-shadow:inset 0 0 0 2px var(--accent)}.сводка button.красн{box-shadow:inset 0 0 0 2px #D9343A}
 .мои-список{list-style:none;margin:8px 0;padding:0;width:100%;max-width:640px;max-height:44vh;overflow:auto;text-align:left}
 .мои-список li{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;background:var(--surface);margin:6px 0;box-shadow:inset 0 0 0 1px var(--hair)}
@@ -203,7 +197,7 @@ input{font:inherit;color:inherit}
 .путь-кн:active{transform:scale(.98)}
 .путь-кн svg{width:38px;height:38px;margin-bottom:6px}
 .путь-кн b{font-weight:300;font-size:clamp(30px,3.2vw,44px);line-height:1;letter-spacing:-.03em}
-.путь-кн span{font-size:15px;opacity:var(--o2)}
+.путь-кн span{font-size:17px;opacity:.78}
 .путь-кн.взять svg{color:var(--accent)}.путь-кн.сдать svg{color:var(--ok)}
 .путь-кн.горит{box-shadow:inset 0 0 0 2px currentColor}.путь-кн.взять.горит{color:var(--accent)}.путь-кн.сдать.горит{color:var(--ok)}
 .путь-кн.горит b,.путь-кн.горит span{color:var(--fg)}
@@ -1184,9 +1178,9 @@ function покой(){
   const фото=обоиСейчас();
   экран('покой',{тело:'<div class="покой-ряд"><div class="покой-текст">'+шаги('выдача',0)+
     '<h1 class="вопрос"><span class="м"><span>'+(сам?'Поднесите QR книги':'Отсканируйте книгу')+'</span></span></h1>'+
-    '<p class="подзаг" id="подзаг">'+поздравление()+'Сканер под экраном. Неважно, берёте вы книгу или сдаёте.</p>'+
-    '<div class="пути четыре"><button type="button" class="путь-кн взять" data-дело="как-взять">'+(новыйГод()?ИК_ПОДАРОК:ИК_ВЗЯТЬ)+'<b>Взять</b><span>книги, потом билет</span></button>'+
-    '<button type="button" class="путь-кн сдать" data-дело="как-сдать">'+(новыйГод()?ИК_ЁЛКА:ИК_СДАТЬ)+'<b>Сдать</b><span>только книги, без билета</span></button>'+
+    '<p class="подзаг" id="подзаг">'+поздравление()+'Сканер под экраном. Стойка сама поймёт, выдать книгу или принять.</p>'+
+    '<div class="пути четыре"><button type="button" class="путь-кн взять" data-дело="как-взять">'+ИК_ВЗЯТЬ+'<b>Взять</b><span>книги, потом билет</span></button>'+
+    '<button type="button" class="путь-кн сдать" data-дело="как-сдать">'+ИК_СДАТЬ+'<b>Сдать</b><span>только книги, без билета</span></button>'+
     '<button type="button" class="путь-кн мои" data-дело="мои">'+ИК_МОИ+'<b>Мои книги</b><span>сроки и долги</span></button>'+
     '<button type="button" class="путь-кн продл" data-дело="мои-продлить">'+ИК_ПРОДЛ+'<b>Продлить</b><span>несколько книг сразу</span></button></div>'+
     (сам?'<div class="помощь"><span>Нужна помощь?</span>'+кнопка('позвать','Позвать библиотекаря')+'</div>':'<div class="сводка" id="сводка"></div>')+

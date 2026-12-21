@@ -1176,6 +1176,16 @@ input{-webkit-user-select:text;user-select:text}
 .login__form{padding-top:84px;padding-bottom:28px;gap:8px}
 .login__form h1{font-size:clamp(40px,4.4vw,60px);line-height:1.02}
 .vhod__qr{top:calc(50% + 27px)}
+/* планшет 1280×800 в альбомной: всё, вместе с кнопкой «Войти», должно влезать без прокрутки */
+@media (min-width:901px) and (max-height:860px){
+  .login__form{padding-top:64px;padding-bottom:12px;gap:4px}
+  .login__form h1{font-size:clamp(34px,3.4vw,46px)}
+  .сойка{width:84px;height:84px}
+  .vhod__note{font-size:14px;line-height:1.35}
+  .тихо-кр{display:none}
+  .vhod__qr{gap:8px;padding:16px 18px 14px}
+  .стойка-qr{width:180px;height:180px}
+}
 @media (max-width:900px){
   .login__media{height:auto;min-height:590px}
   .login__form{padding-top:20px}
