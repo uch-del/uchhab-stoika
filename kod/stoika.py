@@ -63,7 +63,8 @@ def _гугл(isbn: str, название: str) -> dict:
     return {"название": назв, "автор": ", ".join(в.get("authors") or []),
             "isbn": isbn or коды.get("ISBN_13") or коды.get("ISBN_10", ""),
             "издательство": в.get("publisher", ""), "год": год.group(0) if год else "",
-            "аннотация": (в.get("description") or "")[:1500]}
+            "аннотация": (в.get("description") or "")[:1500],
+            "картинка": ((в.get("imageLinks") or {}).get("thumbnail") or "").replace("http://", "https://", 1)}
 
 
 def _страница(url: str) -> str:
@@ -88,7 +89,8 @@ def _лабиринт(isbn: str) -> dict:
     кусок = т[н + м.end():н + м.end() + 6000]
     з = re.search(r'title="([^"]+)"\s+class="book-img-cover"', кусок)   # «Автор - Название»
     автор = _текст(з.group(1)).split(" - ", 1)[0] if з and " - " in з.group(1) else ""
-    return {"название": _текст(м.group(1)), "автор": автор}
+    к = re.search(r'(?:data-src|src)="(https://im[a-z]*\d*\.labirint\.ru/books/[^"]+)"', кусок)
+    return {"название": _текст(м.group(1)), "автор": автор, "картинка": к.group(1) if к else ""}
 
 
 def _читай_город(isbn: str) -> dict:
@@ -97,7 +99,8 @@ def _читай_город(isbn: str) -> dict:
     if not м:
         return {}
     а = re.search(r'class="product-card-base__subtitle"[^>]*>([^<]*)<', т[м.end():м.end() + 800])
-    return {"название": _текст(м.group(1)), "автор": _текст(а.group(1)) if а else ""}
+    к = re.findall(r'https://content\.img-gorod\.ru/[^"\s?]+', т[max(0, м.start() - 4000):м.end()])
+    return {"название": _текст(м.group(1)), "автор": _текст(а.group(1)) if а else "", "картинка": к[-1] if к else ""}
 
 
 def _isbn_формы(isbn: str) -> list[str]:
@@ -124,6 +127,8 @@ def _book24(isbn: str) -> dict:
     к = {"название": re.sub(r"\s*\([^()]*#\d+\)\s*$", "", _текст(м.group(1))), "автор": _текст(а.group(1)) if а else ""}
     if и:
         к["издательство"] = _текст(и.group(1))
+    к_ = re.search(r'(https://cdn\.book24\.ru/[^"\s]+?\.(?:jpe?g|png|webp))', т[max(0, м.start() - 4000):м.end() + 4000])
+    к["картинка"] = к_.group(1) if к_ else ""
     return к
 
 
@@ -496,6 +501,11 @@ def _читатель_выдачи(c, данные: dict) -> tuple[int | None, s
 
 
 def _нарушения(данные: dict, р: dict) -> list[str]:
+    return [т for _в, _к, т in _нарушения_по_видам(данные, р)]
+
+
+def _нарушения_по_видам(данные: dict, р: dict) -> list[tuple[str, str, str]]:
+    """(вид, код книги, текст): вид — долг, бронь или лимит. Причину библиотекарь даёт на долг одну, на каждую чужую бронь свою."""
     коды = б._коды(данные)
     сегодня = б.теперь()[:10]
     итог = []
@@ -511,14 +521,14 @@ def _нарушения(данные: dict, р: dict) -> list[str]:
                              f"WHERE в.возвращена IS NULL AND {чьё_в}", пар).fetchall()
         долг = [r["название"] for r in на_руках if (r["срок"] or "")[:10] < сегодня]
         if долг:
-            итог.append("просрочено: " + ", ".join(f"«{н}»" for н in долг[:3]) + ("…" if len(долг) > 3 else ""))
+            итог.append(("долг", "", "просрочено: " + ", ".join(f"«{н}»" for н in долг[:3]) + ("…" if len(долг) > 3 else "")))
         for код in коды:
             чужие = c.execute(f"SELECT читатель FROM брони WHERE код=? AND статус='активна' AND NOT {чьё}",
                               (код, *пар)).fetchall()
             if чужие:
-                итог.append(f"книгу {код} ждёт по брони {чужие[0]['читатель']}")
+                итог.append(("бронь", код, f"книгу {код} ждёт по брони {чужие[0]['читатель']}"))
         if р["режим"] == "сам" and р["лимит"] and len(на_руках) + len(коды) > р["лимит"]:
-            итог.append(f"больше {р['лимит']} книг на руках")
+            итог.append(("лимит", "", f"больше {р['лимит']} книг на руках"))
     return итог
 
 
@@ -528,13 +538,22 @@ async def стойка_выдать(данные: dict, request: Request):
     р = _режим(request)
     if not р:                                         # не стойка: пульт и сканер работают как раньше
         return await б.api_выдать(данные, request)
-    нарушения = _нарушения(данные, р)
+    по_видам = _нарушения_по_видам(данные, р)
+    нарушения = [т for _в, _к, т in по_видам]
     кто, причина = "", str(данные.get("причина") or "").strip()[:200]
+    причины = данные.get("причины") if isinstance(данные.get("причины"), dict) else None
     if нарушения:
         if р["режим"] == "сам":
             кто = _одобрено(request, данные, р)
             if not кто:
                 raise HTTPException(409, "нужно разрешение библиотекаря: " + "; ".join(нарушения))
+        elif причины is not None:                    # стойка шлёт причину на каждое нарушение: на долг одну, на бронь свою
+            нет = [т for в, к, т in по_видам if not str(причины.get("долг" if в == "долг" else к) or "").strip()]
+            if нет:
+                raise HTTPException(409, "это исключение, нужна причина: " + "; ".join(нет))
+            причина = "; ".join((("долг" if в == "долг" else f"бронь {к}") + ": " + str(причины.get("долг" if в == "долг" else к)).strip()[:100])
+                                for в, к, т in по_видам if в != "лимит")[:400]
+            кто = u["имя"] or u["логин"]
         elif not причина:
             raise HTTPException(409, "это исключение, нужна причина: " + "; ".join(нарушения))
         else:
@@ -744,6 +763,326 @@ async def стойка_бейджи_печать(данные: dict, request: Re
             c.execute("INSERT INTO стойка_печать(код,название,ссылка,создано,кто) VALUES(?,?,?,?,?)",
                       (f"БЕЙДЖ №{бдж['номер']}", кто, бдж["ссылка"], сейчас, "бейдж"))
     return {"ок": True, "напечатано": len(о["бейджи"]), "на_связи": time.time() - _принтер_видели < 30}
+
+
+
+# ── Обложки (21.12.2026): планшет в киоске открывает только uchhab.ru, поэтому чужие картинки ему не показать.
+#    Сервер сам скачивает обложку (Google Books, Лабиринт, Читай-город, Book24, Open Library) и кладёт в свою таблицу
+#    обложек, как снимок с камеры. В книге остаётся своя ссылка «обложка/…». Старым книгам с ISBN — фоном, по одной.
+_ОБЛОЖКИ_ХОСТЫ = re.compile(r"https://(books\.google\.com|books\.googleusercontent\.com|[a-z0-9-]+\.googleusercontent\.com|"
+                            r"im[a-z]*\d*\.labirint\.ru|content\.img-gorod\.ru|cdn\.book24\.ru|covers\.openlibrary\.org)/")
+_ОБЛОЖКА_МАКС = 1_000_000
+
+
+def _скачать_картинку(url: str) -> str:
+    """Картинка по адресу из разрешённых магазинов → data:… или пусто. Только JPG, PNG, WEBP и не больше мегабайта."""
+    if not url or not _ОБЛОЖКИ_ХОСТЫ.match(url):
+        return ""
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0 Safari/537.36"})
+    try:
+        with urllib.request.urlopen(req, timeout=8) as r:
+            д = r.read(_ОБЛОЖКА_МАКС + 1)
+    except Exception:                                   # noqa: BLE001 — внешний источник, молчим
+        return ""
+    if len(д) > _ОБЛОЖКА_МАКС or len(д) < 1500:          # заглушки «нет обложки» обычно крошечные
+        return ""
+    тип = ("jpeg" if д[:3] == b"\xff\xd8\xff" else "png" if д[:8] == b"\x89PNG\r\n\x1a\n"
+           else "webp" if д[:4] == b"RIFF" and д[8:12] == b"WEBP" else "")
+    if not тип:
+        return ""
+    import base64
+    return f"data:image/{тип};base64," + base64.b64encode(д).decode()
+
+
+def _обложка_для(isbn: str, подсказка: str = "") -> str:
+    """Найти и скачать обложку по ISBN: сначала то, что уже нашёл поиск, потом магазины, потом Open Library."""
+    isbn = re.sub(r"[^0-9Xx]", "", isbn or "")
+    пробовали = set()
+    def взять(url: str) -> str:
+        if not url or url in пробовали:
+            return ""
+        пробовали.add(url)
+        return _скачать_картинку(url)
+    к = dict(_ПОИСК_КЭШ.get(isbn) or {}) if isbn else {}
+    for url in (подсказка, к.get("картинка", "")):
+        д = взять(url)
+        if д:
+            return д
+    if not isbn:
+        return ""
+    try:
+        д = взять(_гугл(isbn, "").get("картинка", ""))
+        if д:
+            return д
+    except Exception:                                   # noqa: BLE001
+        pass
+    for номер in _isbn_формы(isbn):
+        for где in (_лабиринт, _читай_город, _book24):
+            try:
+                д = взять(где(номер).get("картинка", ""))
+            except Exception:                           # noqa: BLE001
+                continue
+            if д:
+                return д
+    return взять(f"https://covers.openlibrary.org/b/isbn/{isbn}-M.jpg?default=false")
+
+
+from starlette.concurrency import run_in_threadpool as _в_потоке   # noqa: E402
+
+
+@б.app.post("/api/добавить")
+async def стойка_добавить(данные: dict, request: Request):
+    об = str(данные.get("обложка") or "").strip()
+    isbn = str(данные.get("isbn") or "").strip()
+    if isbn and not об.startswith(("data:", "обложка/")):
+        try:
+            д = await _в_потоке(_обложка_для, isbn, об if об.startswith("https://") else "")
+        except Exception:                               # noqa: BLE001 — без обложки книгу всё равно заводим
+            д = ""
+        if д:
+            данные = {**данные, "обложка": д}
+    return await б.api_добавить(данные, request)
+
+
+_р = next(r for r in reversed(б.app.router.routes) if getattr(r, "path", "") == "/api/добавить")
+б.app.router.routes.remove(_р)
+б.app.router.routes.insert(0, _р)
+
+
+def _обложки_фоном() -> None:
+    """Раз в сутки: книгам с ISBN без своей обложки ищем её. Не больше одной книги в 5 секунд; неудачные — раз в 30 дней."""
+    time.sleep(90)
+    while True:
+        try:
+            with б.бд() as c:
+                c.execute("CREATE TABLE IF NOT EXISTS стойка_обложки_проба (isbn TEXT PRIMARY KEY, когда REAL NOT NULL)")
+                isbns = [r["isbn"] for r in c.execute(
+                    "SELECT DISTINCT isbn FROM книги WHERE isbn<>'' AND (обложка='' OR обложка LIKE 'https://%') "
+                    "AND isbn NOT IN (SELECT isbn FROM стойка_обложки_проба WHERE когда>?) LIMIT 300",
+                    (time.time() - 30 * 86400,)).fetchall()]
+            for isbn in isbns:
+                д = _обложка_для(isbn)
+                with б.бд() as c:
+                    c.execute("INSERT OR REPLACE INTO стойка_обложки_проба(isbn, когда) VALUES(?,?)", (isbn, time.time()))
+                    if д:
+                        ссылка = б._обложка_из(c, д)
+                        c.execute("UPDATE книги SET обложка=? WHERE isbn=? AND (обложка='' OR обложка LIKE 'https://%')", (ссылка, isbn))
+                time.sleep(5)
+        except Exception:                               # noqa: BLE001 — фон не должен ронять сайт
+            pass
+        time.sleep(86400)
+
+
+if os.environ.get("STOIKA_NO_COVERS") != "1":
+    threading.Thread(target=_обложки_фоном, daemon=True, name="обложки").start()
+
+
+# ── «Позвать библиотекаря» (21.12.2026): стойка шлёт вызов, он попадает в «Последние дела» на пульте
+#    и на страницу /стойка/вызовы для телефона сотрудника (пищит, показывает, что на экране стойки).
+_схема_вызовов = False
+
+
+def _вызовы_схема() -> None:
+    global _схема_вызовов
+    if _схема_вызовов:
+        return
+    with б.бд() as c:
+        c.execute("CREATE TABLE IF NOT EXISTS стойка_вызов (id INTEGER PRIMARY KEY AUTOINCREMENT, сессия TEXT NOT NULL, "
+                  "когда REAL NOT NULL, что TEXT NOT NULL DEFAULT '', стойка TEXT NOT NULL DEFAULT '', "
+                  "принят REAL NOT NULL DEFAULT 0, кто TEXT NOT NULL DEFAULT '', снят REAL NOT NULL DEFAULT 0)")
+    _схема_вызовов = True
+
+
+@б.app.post("/api/стойка/помощь")
+async def стойка_помощь(данные: dict, request: Request):
+    """Читатель нажал «Позвать библиотекаря». Повторное нажатие в течение 10 минут — тот же вызов."""
+    u = б._персонал(request)
+    _вызовы_схема()
+    сес, сейчас = _сессия(request), time.time()
+    что = str(данные.get("что") or "").strip()[:200]
+    р = _режим(request) or {}
+    стойка = ("самообслуживание" if р.get("режим") == "сам" else "стойка") + f" · {u['имя'] or u['логин']}"
+    with б.бд() as c:
+        был = c.execute("SELECT id FROM стойка_вызов WHERE сессия=? AND снят=0 AND принят=0 AND когда>? ORDER BY id DESC LIMIT 1",
+                        (сес, сейчас - 600)).fetchone()
+        if был:
+            c.execute("UPDATE стойка_вызов SET что=? WHERE id=?", (что or "", был["id"]))
+            return {"ок": True, "id": был["id"]}
+        c.execute("INSERT INTO стойка_вызов(сессия,когда,что,стойка) VALUES(?,?,?,?)", (сес, сейчас, что, стойка))
+        ид = c.execute("SELECT last_insert_rowid() i").fetchone()["i"]
+    б.записать_событие("стойка", {"название": "На стойке зовут библиотекаря" + (f": {что}" if что else "")}, u["логин"] or "")
+    return {"ок": True, "id": ид}
+
+
+@б.app.get("/api/стойка/помощь")
+async def стойка_помощь_узнать(request: Request, id: int = 0):
+    б._персонал(request)
+    _вызовы_схема()
+    with б.бд() as c:
+        в = c.execute("SELECT принят, кто, снят FROM стойка_вызов WHERE id=? AND сессия=?", (id, _сессия(request))).fetchone()
+    if not в:
+        raise HTTPException(404, "нет такого вызова")
+    return {"принят": bool(в["принят"]), "кто": в["кто"], "снят": bool(в["снят"])}
+
+
+@б.app.post("/api/стойка/помощь/снять")
+async def стойка_помощь_снять(данные: dict, request: Request):
+    """Читатель разобрался сам (или ушёл): вызов снимается."""
+    б._персонал(request)
+    _вызовы_схема()
+    with б.бд() as c:
+        c.execute("UPDATE стойка_вызов SET снят=? WHERE id=? AND сессия=? AND снят=0", (time.time(), int(данные.get("id") or 0), _сессия(request)))
+    return {"ок": True}
+
+
+@б.app.get("/api/стойка/вызовы")
+async def стойка_вызовы(request: Request):
+    """Для телефона сотрудника: открытые вызовы, отложенные брони и исключения за сегодня."""
+    б._персонал(request)
+    _вызовы_схема()
+    сейчас, сегодня = time.time(), б.теперь()[:10]
+    with б.бд() as c:
+        вызовы = [dict(r) for r in c.execute(
+            "SELECT id, когда, что, стойка, принят, кто FROM стойка_вызов WHERE снят=0 AND когда>? ORDER BY id DESC LIMIT 20",
+            (сейчас - 3600,)).fetchall()]
+        брони = [dict(r) for r in c.execute(
+            "SELECT б.код, б.читатель, б.создана, к.название FROM брони б JOIN книги к ON к.код=б.код "
+            "WHERE б.статус='активна' AND к.статус='на полке' ORDER BY б.создана LIMIT 50").fetchall()]
+        искл = []
+        for r in c.execute("SELECT при, данные, кто FROM события WHERE вид='стойка' AND при>=? ORDER BY id DESC LIMIT 50", (сегодня,)).fetchall():
+            try:
+                д = json.loads(r["данные"] or "{}")
+            except ValueError:
+                continue
+            if str(д.get("название", "")).startswith("исключение"):
+                искл.append({"при": r["при"], "что": д["название"], "кто": r["кто"]})
+    for в in вызовы:
+        в["минут"] = int((сейчас - в.pop("когда")) // 60)
+        в["принят"] = bool(в["принят"])
+    return {"вызовы": вызовы, "брони": брони, "исключения": искл}
+
+
+@б.app.post("/api/стойка/вызовы/принять")
+async def стойка_вызов_принять(данные: dict, request: Request):
+    u = б._персонал(request)
+    _вызовы_схема()
+    with б.бд() as c:
+        c.execute("UPDATE стойка_вызов SET принят=?, кто=? WHERE id=? AND принят=0", (time.time(), u["имя"] or u["логин"], int(данные.get("id") or 0)))
+    return {"ок": True}
+
+
+@б.app.get("/стойка/вызовы", response_class=HTMLResponse)
+async def стойка_вызовы_стр(request: Request):
+    u = б._пользователь(request)
+    if not u:
+        return RedirectResponse("../вход?куда=" + urllib.parse.quote("стойка/вызовы", safe=""), status_code=303)
+    if not _свой(u):
+        return HTMLResponse("<p>Страница для сотрудников библиотеки.</p>", status_code=403)
+    return HTMLResponse(_ВЫЗОВЫ_HTML, headers={"Cache-Control": "no-store"})
+
+
+@б.app.get("/api/стойка/сводка")
+async def стойка_сводка(request: Request):
+    """Полоска на главном экране стойки у библиотекаря: что отложено, кто просрочил, кто зовёт.
+    В самообслуживании пусто: там чужие фамилии видны всем."""
+    б._персонал(request)
+    р = _режим(request)
+    if р and р["режим"] == "сам":
+        return {"отложено": [], "ждут": [], "просрочено": [], "зовут": []}
+    _вызовы_схема()
+    сегодня = б.теперь()[:10]
+    with б.бд() as c:
+        брони = [dict(r) for r in c.execute(
+            "SELECT б.код, б.читатель, б.user_id, б.создана, к.название, к.автор, к.статус FROM брони б JOIN книги к ON к.код=б.код "
+            "WHERE б.статус='активна' ORDER BY б.создана LIMIT 200").fetchall()]
+        у_кого = {r["код"]: dict(r) for r in c.execute(
+            "SELECT код, читатель, срок FROM выдачи WHERE возвращена IS NULL AND код IN (SELECT код FROM брони WHERE статус='активна')").fetchall()}
+        просрочено = [dict(r) for r in c.execute(
+            "SELECT в.код, в.читатель, в.user_id, в.срок, к.название, п.группа FROM выдачи в JOIN книги к ON к.код=в.код "
+            "LEFT JOIN пользователи п ON п.id=в.user_id WHERE в.возвращена IS NULL AND в.срок < ? ORDER BY в.срок LIMIT 200",
+            (сегодня,)).fetchall()]
+        зовут = [dict(r) for r in c.execute(
+            "SELECT id, когда, что, стойка, принят, кто FROM стойка_вызов WHERE снят=0 AND принят=0 AND когда>? ORDER BY id DESC LIMIT 20",
+            (time.time() - 3600,)).fetchall()]
+    сег = datetime.strptime(сегодня, "%Y-%m-%d")
+    for п in просрочено:
+        try:
+            п["дней"] = (сег - datetime.strptime(п["срок"][:10], "%Y-%m-%d")).days
+        except ValueError:
+            п["дней"] = 0
+    for в in зовут:
+        в["минут"] = int((time.time() - в.pop("когда")) // 60)
+    отложено = [б_ for б_ in брони if б_["статус"] == "на полке"]
+    ждут = [{**б_, "у_кого": у_кого.get(б_["код"], {}).get("читатель", ""), "срок": у_кого.get(б_["код"], {}).get("срок", "")}
+            for б_ in брони if б_["статус"] != "на полке"]
+    return {"отложено": отложено, "ждут": ждут, "просрочено": просрочено, "зовут": зовут}
+
+
+@б.app.post("/api/продлить")
+async def стойка_продлить_книги(данные: dict, request: Request):
+    """На стойке не продлеваем книгу, которую ждут по брони, а в самообслуживании ещё и просроченную без библиотекаря."""
+    б._персонал(request)
+    р = _режим(request)
+    if р:
+        коды, сегодня = б._коды(данные), б.теперь()[:10]
+        with б.бд() as c:
+            for код in коды:
+                в = c.execute("SELECT в.user_id, в.читатель, в.срок, к.название FROM выдачи в JOIN книги к ON к.код=в.код "
+                              "WHERE в.код=? AND в.возвращена IS NULL ORDER BY в.id DESC LIMIT 1", (код,)).fetchone()
+                if not в:
+                    continue
+                if c.execute("SELECT 1 FROM брони WHERE код=? AND статус='активна' AND NOT (COALESCE(user_id,0)=? AND (user_id IS NOT NULL OR читатель=?))",
+                             (код, в["user_id"] or 0, в["читатель"])).fetchone():
+                    raise HTTPException(409, f"«{в['название']}» ждут по брони, продлить нельзя: сдайте её, пожалуйста")
+                if р["режим"] == "сам" and (в["срок"] or "")[:10] < сегодня and not _одобрено(request, данные, р):
+                    raise HTTPException(409, f"срок «{в['название']}» уже вышел: продлить может только библиотекарь")
+    return await б.api_продлить(данные, request)
+
+
+_р = next(r for r in reversed(б.app.router.routes) if getattr(r, "path", "") == "/api/продлить")
+б.app.router.routes.remove(_р)
+б.app.router.routes.insert(0, _р)
+
+
+_ВЫЗОВЫ_HTML = r"""<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Стойка зовёт</title><style>
+:root{color-scheme:light dark;--bg:#F6F5F1;--fg:#101315;--card:#fff;--hair:#0001;--acc:#2F5BFF;--red:#D9343A;--ok:#1F8A5B}
+@media (prefers-color-scheme:dark){:root{--bg:#0E1113;--fg:#ECE9E2;--card:#181C1F;--hair:#fff1}}
+*{box-sizing:border-box}body{margin:0;font:17px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--fg);padding:18px;max-width:640px;margin:auto}
+h1{font-weight:400;font-size:26px;margin:4px 0 14px}h2{font-weight:500;font-size:15px;text-transform:uppercase;letter-spacing:.06em;opacity:.6;margin:22px 0 8px}
+.к{background:var(--card);border-radius:16px;padding:14px 16px;margin:8px 0;box-shadow:inset 0 0 0 1px var(--hair)}
+.к.зов{box-shadow:inset 0 0 0 2px var(--red)}.к b{font-weight:600}.м{opacity:.65;font-size:14px}
+button{font:inherit;border:0;border-radius:12px;padding:12px 18px;background:var(--acc);color:#fff;margin-top:10px;width:100%}
+.пусто{opacity:.55}#звук{background:transparent;color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+</style></head><body>
+<h1>Стойка зовёт</h1>
+<button id="звук" type="button">Включить звук вызова</button>
+<h2>Вызовы</h2><div id="вызовы"><p class="пусто">Пока никто не зовёт.</p></div>
+<h2>Отложены по брони, лежат на полке</h2><div id="брони"></div>
+<h2>Исключения сегодня</h2><div id="искл"></div>
+<script>
+(()=>{
+const э=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let звук=false, ак=null, знаем=new Set(), первый=true;
+document.getElementById('звук').addEventListener('click',e=>{ звук=true; ак=ак||new (window.AudioContext||window.webkitAudioContext)(); пик(); e.target.textContent='Звук включён'; });
+function пик(){ if(!звук||!ак) return; [0,.35].forEach(т=>{ const о=ак.createOscillator(), г=ак.createGain(); о.frequency.value=880; о.connect(г); г.connect(ак.destination);
+  г.gain.setValueAtTime(.25,ак.currentTime+т); г.gain.exponentialRampToValueAtTime(.001,ак.currentTime+т+.3); о.start(ак.currentTime+т); о.stop(ак.currentTime+т+.3); }); }
+async function обновить(){
+  let д; try{ const r=await fetch('../api/стойка/вызовы',{credentials:'same-origin',cache:'no-store'}); if(!r.ok) throw 0; д=await r.json(); }catch(_){ return; }
+  const нов=д.вызовы.filter(в=>!в.принят&&!знаем.has(в.id)); д.вызовы.forEach(в=>знаем.add(в.id));
+  if(нов.length&&!первый){ пик(); if(navigator.vibrate) navigator.vibrate([300,150,300]); }
+  первый=false;
+  document.title=д.вызовы.some(в=>!в.принят)?'● Стойка зовёт':'Стойка зовёт';
+  document.getElementById('вызовы').innerHTML=д.вызовы.length?д.вызовы.map(в=>'<div class="к'+(в.принят?'':' зов')+'"><b>'+э(в.стойка)+'</b> <span class="м">'+(в.минут?в.минут+' мин назад':'только что')+'</span>'+
+    (в.что?'<div>На экране: '+э(в.что)+'</div>':'')+(в.принят?'<div class="м">Идёт: '+э(в.кто)+'</div>':'<button type="button" data-ид="'+в.id+'">Иду</button>')+'</div>').join(''):'<p class="пусто">Пока никто не зовёт.</p>';
+  document.getElementById('брони').innerHTML=д.брони.length?д.брони.map(б=>'<div class="к"><b>«'+э(б.название)+'»</b> <span class="м">'+э(б.код)+'</span><div>Ждёт: '+э(б.читатель)+'</div></div>').join(''):'<p class="пусто">Нет.</p>';
+  document.getElementById('искл').innerHTML=д.исключения.length?д.исключения.map(и=>'<div class="к"><span class="м">'+э(String(и.при).slice(11,16))+'</span> '+э(и.что.replace(/^исключение при выдаче: /,''))+'</div>').join(''):'<p class="пусто">Не было.</p>';
+}
+document.addEventListener('click',async e=>{ const б=e.target.closest('[data-ид]'); if(!б) return; б.disabled=true;
+  await fetch('../api/стойка/вызовы/принять',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:+б.dataset.ид})}).catch(()=>{}); обновить(); });
+обновить(); setInterval(обновить,5000);
+})();
+</script></body></html>"""
 
 
 _БЕЙДЖИ_HTML = r"""<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
