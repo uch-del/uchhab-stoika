@@ -13,6 +13,7 @@ import hashlib
 import hmac
 import html
 import secrets
+import threading
 import time
 import json
 import os
@@ -31,7 +32,7 @@ import приложение as б
 ВХОД_QR_ЖИВЁТ = 300                   # QR входа действует 5 минут, планшет сам берёт новый
 _ВХОДЫ: dict[str, dict] = {}           # id → {qr: хеш ключа, до, user_id, устройство, адрес, когда}
 
-б._ТОЛЬКО_ПЕРСОНАЛ.discard("/стойка")
+б._ТОЛЬКО_ПЕРСОНАЛ.discard("/стойка")  # без входа стойка сама показывает QR для входа
 
 
 # ── Поиск книги по ISBN в интернете (21.12.2026). Open Library почти не знает русские издания,
@@ -65,7 +66,64 @@ def _гугл(isbn: str, название: str) -> dict:
             "аннотация": (в.get("description") or "")[:1500]}
 
 
+def _страница(url: str) -> str:
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                                               "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+                                               "Accept-Language": "ru-RU,ru;q=0.9"})
+    with urllib.request.urlopen(req, timeout=6) as r:
+        return r.read().decode("utf-8", "replace")
+
+
+def _текст(s: str) -> str:
+    return re.sub(r"\s+", " ", html.unescape(s or "")).strip()
+
+
+def _лабиринт(isbn: str) -> dict:
+    """Поиск Лабиринта по ISBN: первая карточка в выдаче. Ничего не нашлось — выдача пустая."""
+    т = _страница(f"https://www.labirint.ru/search/{isbn}/")
+    н = т.find('class="search-result"')
+    м = re.search(r'data-name="([^"]+)"', т[н:]) if н >= 0 else None
+    if not м:
+        return {}
+    кусок = т[н + м.end():н + м.end() + 6000]
+    з = re.search(r'title="([^"]+)"\s+class="book-img-cover"', кусок)   # «Автор - Название»
+    автор = _текст(з.group(1)).split(" - ", 1)[0] if з and " - " in з.group(1) else ""
+    return {"название": _текст(м.group(1)), "автор": автор}
+
+
+def _читай_город(isbn: str) -> dict:
+    т = _страница("https://www.chitai-gorod.ru/search?" + urllib.parse.urlencode({"phrase": isbn}))
+    м = re.search(r'class="product-card-base__title"[^>]*>([^<]+)<', т)
+    if not м:
+        return {}
+    а = re.search(r'class="product-card-base__subtitle"[^>]*>([^<]*)<', т[м.end():м.end() + 800])
+    return {"название": _текст(м.group(1)), "автор": _текст(а.group(1)) if а else ""}
+
+
+def _магазины(isbn: str) -> dict:
+    """Русские книжные магазины по ISBN: Лабиринт, потом Читай-город. Только название и автор; ошибки молча."""
+    if len(isbn) not in (10, 13):
+        return {}
+    for где in (_лабиринт, _читай_город):
+        try:
+            к = где(isbn)
+        except Exception:                               # noqa: BLE001 — внешний источник, молчим
+            continue
+        if к.get("название"):
+            return к
+    return {}
+
+
+_ОТКУДА: dict[str, str] = {}                            # isbn → откуда карточка: гугл / магазин / ол
+_ПОИСК_ЗАМОК = threading.Lock()                         # /api/найти спрашивает карточку и издание разом: искать один раз
+
+
 def _найти_карточку(isbn: str = "", название: str = "") -> dict:
+    with _ПОИСК_ЗАМОК:
+        return _найти_карточку_без_замка(isbn, название)
+
+
+def _найти_карточку_без_замка(isbn: str, название: str) -> dict:
     isbn = re.sub(r"[^0-9Xx]", "", isbn or "")
     ключ = isbn or (название or "").strip().lower()
     if not ключ:
@@ -73,20 +131,40 @@ def _найти_карточку(isbn: str = "", название: str = "") -> 
     if ключ in _ПОИСК_КЭШ:
         return dict(_ПОИСК_КЭШ[ключ])
     к: dict = {}
+    откуда = "гугл"
     try:
         к = _гугл(isbn, название)
     except Exception:                                   # noqa: BLE001 — внешний источник, молчим
         к = {}
+    if not к.get("название") and isbn:                  # Google молчит → русские магазины
+        к, откуда = _магазины(isbn), "магазин"
+        if к:
+            к["isbn"] = isbn
     if к.get("название"):
         к["обложка"] = б.обложка_url(isbn=к.get("isbn") or isbn)
     else:
-        к = _найти_ол(isbn, название)
+        к, откуда = _найти_ол(isbn, название), "ол"
     if к.get("название") and len(_ПОИСК_КЭШ) < 5000:
         _ПОИСК_КЭШ[ключ] = dict(к)
+        _ОТКУДА[ключ] = откуда
     return к
 
 
-б.найти_карточку = _найти_карточку  # без входа стойка сама показывает QR для входа
+# Год и издательство /api/найти берёт отдельно из Open Library и кладёт поверх карточки. Если карточку нашли
+# не там, Open Library часто отдаёт чужое издание (у «Гарри Поттера» — финское). Тогда её год не берём.
+_издание_ол = б._издание_по_isbn
+
+
+def _издание_по_isbn(isbn: str) -> dict:
+    ц = re.sub(r"[^0-9Xx]", "", isbn or "")
+    к = _найти_карточку(ц)                              # обычно уже в кэше: /api/найти спрашивает её же
+    if _ОТКУДА.get(ц) == "ол" or not к.get("название"):
+        return _издание_ол(isbn)
+    return {п: к[п] for п in ("год", "издательство", "аннотация") if к.get(п)}
+
+
+б._издание_по_isbn = _издание_по_isbn
+б.найти_карточку = _найти_карточку
 
 
 def _свой(u: dict | None) -> bool:
