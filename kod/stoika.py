@@ -100,17 +100,29 @@ def _читай_город(isbn: str) -> dict:
     return {"название": _текст(м.group(1)), "автор": _текст(а.group(1)) if а else ""}
 
 
+def _isbn_формы(isbn: str) -> list[str]:
+    """Обе записи одного ISBN: 13 цифр (как в штрихкоде на обложке) и старые 10. Магазины знают книгу то так, то так."""
+    ц = re.sub(r"[^0-9Xx]", "", isbn or "").upper()
+    if len(ц) == 13 and ц[:3] == "978":
+        я = ц[3:12]
+        к = sum((10 - i) * int(д) for i, д in enumerate(я)) % 11
+        return [ц, я + ("X" if (11 - к) % 11 == 10 else str((11 - к) % 11))]
+    if len(ц) == 10:
+        я = "978" + ц[:9]
+        return [я + str((10 - sum(int(д) * (3 if i % 2 else 1) for i, д in enumerate(я)) % 10) % 10), ц]
+    return [ц] if len(ц) == 13 else []
+
+
 def _магазины(isbn: str) -> dict:
-    """Русские книжные магазины по ISBN: Лабиринт, потом Читай-город. Только название и автор; ошибки молча."""
-    if len(isbn) not in (10, 13):
-        return {}
-    for где in (_лабиринт, _читай_город):
-        try:
-            к = где(isbn)
-        except Exception:                               # noqa: BLE001 — внешний источник, молчим
-            continue
-        if к.get("название"):
-            return к
+    """Русские книжные магазины по ISBN: Лабиринт, потом Читай-город, обе записи номера. Только название и автор."""
+    for номер in _isbn_формы(isbn):
+        for где in (_лабиринт, _читай_город):
+            try:
+                к = где(номер)
+            except Exception:                           # noqa: BLE001 — внешний источник, молчим
+                continue
+            if к.get("название"):
+                return к
     return {}
 
 
@@ -318,7 +330,7 @@ async def стойка_ключ_жду(id: str, request: Request):
             raise HTTPException(410, "QR устарел")
         if в["user_id"]:
             _ВХОДЫ.pop(str(id), None)
-            return {"ок": True, "имя": в["кто"]}
+            return {"ок": True, "имя": в["кто"], "одобрение": _новое_одобрение(request, в["кто"])}
         if await request.is_disconnected():
             return {}
         await asyncio.sleep(0.2)
@@ -370,7 +382,8 @@ async def стойка_сотрудник(данные: dict, request: Request):
         if not (б.лич.код_верный(u["totp"], код) or б._запасной_код(u["id"], код)):
             raise неудача("нужен код из аутентификатора") if not код else неудача("неверный код из аутентификатора")
     б.записать_событие("стойка", {"название": f"ключ на стойке: {u['логин']}"}, u["логин"])
-    return {"ок": True, "имя": u["имя"] or u["логин"]}
+    имя = u["имя"] or u["логин"]
+    return {"ок": True, "имя": имя, "одобрение": _новое_одобрение(request, имя)}
 
 
 @б.app.get("/стойка-sw.js")
@@ -390,6 +403,276 @@ async def стойка_продлить(request: Request, response: Response):
     путь = "/" if б._на_kratkoi(request) else "/biblio"
     response.set_cookie(б.КУКА, т, max_age=ДНЕЙ_ВХОДА * 86400, httponly=True, secure=True, samesite="lax", path=путь)
     return {"ок": True, "имя": u["имя"] or u["логин"], "роль": u["роль"], "до": до}
+
+
+# ── Правила выдачи на сервере (21.12.2026). Стойка и так спрашивает библиотекаря, но решает сервер:
+#    в самообслуживании должнику, при чужой брони и сверх лимита книга не выдаётся без разрешения сотрудника
+#    (бейдж, пароль, телефон или служебный код стойки); в режиме библиотекаря нужна причина исключения.
+#    Режим стойки хранится на сервере по её сессии; уйти из самообслуживания можно только с разрешением.
+ОДОБРЕНИЕ_ЖИВЁТ = 600                  # разрешение сотрудника действует 10 минут и на одно действие
+ОТМЕНА_МИНУТ = 15                      # столько же, сколько в /api/отменить
+_ОДОБРЕНИЯ: dict[str, dict] = {}       # токен → {кто, до, сессия}
+_схема_режима = False
+
+
+def _режим_схема() -> None:
+    global _схема_режима
+    if _схема_режима:
+        return
+    with б.бд() as c:
+        c.execute("CREATE TABLE IF NOT EXISTS стойка_режим (сессия TEXT PRIMARY KEY, режим TEXT NOT NULL, "
+                  "лимит INTEGER NOT NULL DEFAULT 0, служебный TEXT NOT NULL DEFAULT '', когда TEXT NOT NULL)")
+    _схема_режима = True
+
+
+def _сессия(request: Request) -> str:
+    return б.лич.хеш_токена(request.cookies.get(б.КУКА, ""))
+
+
+def _режим(request: Request) -> dict | None:
+    """Режим этой стойки или None, если запрос не со стойки (пульт, сканер на сайте)."""
+    _режим_схема()
+    with б.бд() as c:
+        р = c.execute("SELECT * FROM стойка_режим WHERE сессия=?", (_сессия(request),)).fetchone()
+    return dict(р) if р else None
+
+
+def _новое_одобрение(request: Request, кто: str) -> str:
+    сейчас = time.time()
+    for т in [т for т, о in _ОДОБРЕНИЯ.items() if о["до"] < сейчас]:
+        _ОДОБРЕНИЯ.pop(т, None)
+    т = secrets.token_urlsafe(18)
+    _ОДОБРЕНИЯ[т] = {"кто": кто, "до": сейчас + ОДОБРЕНИЕ_ЖИВЁТ, "сессия": _сессия(request)}
+    return т
+
+
+def _одобрено(request: Request, данные: dict, р: dict | None) -> str:
+    """Кто разрешил: имя сотрудника по одноразовому токену или «служебный код». Пусто — разрешения нет."""
+    т = str(данные.get("одобрение") or "")
+    о = _ОДОБРЕНИЯ.get(т) if т else None
+    if о and о["до"] > time.time() and hmac.compare_digest(о["сессия"], _сессия(request)):
+        _ОДОБРЕНИЯ.pop(т, None)
+        return о["кто"]
+    код = str(данные.get("служебный") or "").strip().upper()
+    if код and р and р.get("служебный") and hmac.compare_digest(_хеш(код), р["служебный"]):
+        return "служебный код"
+    return ""
+
+
+def _читатель_выдачи(c, данные: dict) -> tuple[int | None, str]:
+    """Тот же разбор читателя, что в /api/выдать, но без ошибок: нам нужно только проверить правила."""
+    имя = (данные.get("читатель") or "").strip()
+    try:
+        if (данные.get("билет") or "").strip():
+            uid = б.билет_проверить(данные["билет"].strip())
+        elif re.search(r"/(билет|b|%D0%B1%D0%B8%D0%BB%D0%B5%D1%82)/", имя, re.I):
+            uid = б._опознать_по_коду(имя)["id"]
+        elif str(данные.get("user_id") or "").isdigit():
+            uid = int(данные["user_id"])
+        else:
+            р = c.execute("SELECT id FROM пользователи WHERE (логин=? OR имя=?) AND активен=1", (имя.lower(), имя)).fetchall()
+            uid = р[0]["id"] if len(р) == 1 else None
+    except HTTPException:
+        uid = None
+    if uid:
+        ч = c.execute("SELECT имя, логин FROM пользователи WHERE id=?", (uid,)).fetchone()
+        if ч:
+            имя = ч["имя"] or ч["логин"] or имя
+    return uid, имя
+
+
+def _нарушения(данные: dict, р: dict) -> list[str]:
+    коды = б._коды(данные)
+    сегодня = б.теперь()[:10]
+    итог = []
+    with б.бд() as c:
+        uid, имя = _читатель_выдачи(c, данные)
+        if uid:
+            кто = {"id": uid, "имя": имя, "логин": ""}
+            чьё, пар = б._своё(c, кто)
+            чьё_в, _ = б._своё(c, кто, "в.")
+        else:
+            чьё, чьё_в, пар = "(user_id IS NULL AND читатель=?)", "(в.user_id IS NULL AND в.читатель=?)", (имя,)
+        на_руках = c.execute(f"SELECT к.название, в.срок FROM выдачи в JOIN книги к ON к.код=в.код "
+                             f"WHERE в.возвращена IS NULL AND {чьё_в}", пар).fetchall()
+        долг = [r["название"] for r in на_руках if (r["срок"] or "")[:10] < сегодня]
+        if долг:
+            итог.append("просрочено: " + ", ".join(f"«{н}»" for н in долг[:3]) + ("…" if len(долг) > 3 else ""))
+        for код in коды:
+            чужие = c.execute(f"SELECT читатель FROM брони WHERE код=? AND статус='активна' AND NOT {чьё}",
+                              (код, *пар)).fetchall()
+            if чужие:
+                итог.append(f"книгу {код} ждёт по брони {чужие[0]['читатель']}")
+        if р["режим"] == "сам" and р["лимит"] and len(на_руках) + len(коды) > р["лимит"]:
+            итог.append(f"больше {р['лимит']} книг на руках")
+    return итог
+
+
+@б.app.post("/api/выдать")
+async def стойка_выдать(данные: dict, request: Request):
+    u = б._персонал(request)
+    р = _режим(request)
+    if not р:                                         # не стойка: пульт и сканер работают как раньше
+        return await б.api_выдать(данные, request)
+    нарушения = _нарушения(данные, р)
+    кто, причина = "", str(данные.get("причина") or "").strip()[:200]
+    if нарушения:
+        if р["режим"] == "сам":
+            кто = _одобрено(request, данные, р)
+            if not кто:
+                raise HTTPException(409, "нужно разрешение библиотекаря: " + "; ".join(нарушения))
+        elif not причина:
+            raise HTTPException(409, "это исключение, нужна причина: " + "; ".join(нарушения))
+        else:
+            кто = u["имя"] or u["логин"]
+    о = await б.api_выдать(данные, request)
+    if нарушения:
+        б.записать_событие("стойка", {"название": "исключение при выдаче: " + "; ".join(нарушения)
+                                      + f". Разрешил: {кто}" + (f". Причина: {причина}" if причина else ""),
+                                      "коды": б._коды(данные)}, u["логин"] or "")
+    return о
+
+
+@б.app.post("/api/отменить")
+async def стойка_отменить(данные: dict, request: Request):
+    р = _режим(request)
+    if р and р["режим"] == "сам" and not _одобрено(request, данные, р):
+        raise HTTPException(409, "отменить в самообслуживании может только библиотекарь")
+    return await б.api_отменить(данные, request)
+
+
+# Наши /api/выдать и /api/отменить должны срабатывать раньше прежних: ставим их в начало списка.
+for _путь in ("/api/отменить", "/api/выдать"):
+    _р = next(r for r in reversed(б.app.router.routes) if getattr(r, "path", "") == _путь)
+    б.app.router.routes.remove(_р)
+    б.app.router.routes.insert(0, _р)
+
+
+@б.app.get("/api/стойка/режим")
+async def стойка_режим_узнать(request: Request):
+    б._персонал(request)
+    р = _режим(request)
+    return {"режим": р["режим"] if р else "", "лимит": р["лимит"] if р else 0, "отмена_минут": ОТМЕНА_МИНУТ}
+
+
+@б.app.post("/api/стойка/режим")
+async def стойка_режим(данные: dict, request: Request):
+    """Стойка сообщает свой режим. Войти в самообслуживание можно всегда, выйти или сменить лимит — только с разрешением."""
+    u = б._персонал(request)
+    новый = "сам" if данные.get("режим") == "сам" else "библиотекарь"
+    лимит = max(0, min(int(данные.get("лимит") or 0), 50))
+    р = _режим(request)
+    if р and р["режим"] == "сам" and (новый != "сам" or лимит != р["лимит"]) and not _одобрено(request, данные, р):
+        # 200, а не ошибка: стойка просто возвращается к режиму, который знает сервер
+        return {"режим": р["режим"], "лимит": р["лимит"], "отказ": "нужно разрешение сотрудника", "отмена_минут": ОТМЕНА_МИНУТ}
+    код = str(данные.get("служебный") or "").strip().upper()
+    служ = _хеш(код) if код else (р or {}).get("служебный", "")
+    with б.бд() as c:
+        c.execute("INSERT INTO стойка_режим(сессия,режим,лимит,служебный,когда) VALUES(?,?,?,?,?) "
+                  "ON CONFLICT(сессия) DO UPDATE SET режим=excluded.режим, лимит=excluded.лимит, "
+                  "служебный=excluded.служебный, когда=excluded.когда", (_сессия(request), новый, лимит, служ, б.теперь()))
+    if not р or р["режим"] != новый:
+        б.записать_событие("стойка", {"название": "стойка в режиме " + ("самообслуживания" if новый == "сам" else "библиотекаря")},
+                           u["логин"] or "")
+    return {"режим": новый, "лимит": лимит, "отмена_минут": ОТМЕНА_МИНУТ}
+
+
+@б.app.post("/api/стойка/бейдж")
+async def стойка_бейдж(данные: dict, request: Request):
+    """Бейдж сотрудника на экране «Позовите библиотекаря»: кто это и одноразовое разрешение."""
+    б._персонал(request)
+    ч = б._опознать_по_коду(str(данные.get("код") or ""))
+    if ч.get("роль") not in б._ПЕРСОНАЛ_РОЛИ:
+        raise HTTPException(400, "это не бейдж сотрудника")
+    return {"ок": True, "имя": ч["имя"], "одобрение": _новое_одобрение(request, ч["имя"])}
+
+
+# ── Принтер-котик (21.12.2026): термопринтер MXW01 печатает через плату ESP32 по Bluetooth. Стойка открыта по https,
+#    до платы в локальной сети по http браузер не достучится, поэтому плата сама спрашивает сайт, есть ли что печатать.
+#    Ключ платы — PRINTER_KEY в secrets.env. Пока его нет, наклейки просто копятся в очереди (час) — окна печати на стойке нет нарочно.
+ПРИНТЕР_КЛЮЧ = (б.СЕК.get("PRINTER_KEY") or os.environ.get("PRINTER_KEY") or "").strip()
+_принтер_видели = 0.0
+_схема_печати = False
+
+
+def _печать_схема() -> None:
+    global _схема_печати
+    if _схема_печати:
+        return
+    with б.бд() as c:
+        c.execute("CREATE TABLE IF NOT EXISTS стойка_печать (id INTEGER PRIMARY KEY AUTOINCREMENT, код TEXT NOT NULL, "
+                  "название TEXT NOT NULL DEFAULT '', ссылка TEXT NOT NULL, создано REAL NOT NULL, взято REAL NOT NULL DEFAULT 0, "
+                  "готово REAL NOT NULL DEFAULT 0, кто TEXT NOT NULL DEFAULT '')")
+    _схема_печати = True
+
+
+def _плата(ключ: str) -> None:
+    if not ПРИНТЕР_КЛЮЧ or not hmac.compare_digest(str(ключ or "").encode(), ПРИНТЕР_КЛЮЧ.encode()):
+        raise HTTPException(403, "неверный ключ принтера")
+
+
+@б.app.get("/api/стойка/принтер")
+async def стойка_принтер(request: Request):
+    """Есть ли принтер-котик и давно ли плата заходила за заданиями."""
+    б._персонал(request)
+    _печать_схема()
+    with б.бд() as c:
+        ждут = c.execute("SELECT COUNT(*) n FROM стойка_печать WHERE готово=0 AND создано>?", (time.time() - 7 * 86400,)).fetchone()["n"]
+    return {"есть": bool(ПРИНТЕР_КЛЮЧ), "на_связи": time.time() - _принтер_видели < 30, "ждут": ждут}
+
+
+@б.app.post("/api/стойка/печать")
+async def стойка_печать(данные: dict, request: Request):
+    """Наклейки в очередь принтера-котика: по одной на код. Тот же код за минуту второй раз не ставим."""
+    u = б._персонал(request)
+    _печать_схема()
+    коды = [str(к).strip()[:40] for к in (данные.get("коды") or []) if str(к).strip()][:50]
+    сейчас, поставлено = time.time(), 0
+    with б.бд() as c:
+        for код in коды:
+            к = c.execute("SELECT название FROM книги WHERE код=?", (код,)).fetchone()
+            if not к and данные.get("проба"):           # пробная наклейка из настроек стойки
+                к = {"название": "Пробная наклейка"}
+            if not к:
+                continue
+            if c.execute("SELECT 1 FROM стойка_печать WHERE код=? AND создано>?", (код, сейчас - 60)).fetchone():
+                continue
+            c.execute("INSERT INTO стойка_печать(код,название,ссылка,создано,кто) VALUES(?,?,?,?,?)",
+                      (код, к["название"] or "", f"{б.ПУБЛ_БАЗА}/book/{urllib.parse.quote(код)}", сейчас, u["логин"] or ""))
+            поставлено += 1
+    return {"ок": True, "поставлено": поставлено, "на_связи": time.time() - _принтер_видели < 30}
+
+
+@б.app.get("/api/принтер/задание")
+@б.app.get("/api/printer/job")           # латиницей: плате проще
+async def принтер_задание(ключ: str = "", key: str = ""):
+    """Плата спрашивает раз в несколько секунд. Нет работы — 204. Есть — текст в формате платы:
+    qr 1 / ссылка для QR / название / код книги. Номер задания — в заголовке X-Job.
+    Взятое, но не подтверждённое за 2 минуты задание отдаём снова (плата могла перезагрузиться)."""
+    global _принтер_видели
+    _плата(ключ or key)
+    _принтер_видели = time.time()
+    _печать_схема()
+    сейчас = time.time()
+    with б.бд() as c:
+        з = c.execute("SELECT * FROM стойка_печать WHERE готово=0 AND взято<? AND создано>? ORDER BY id LIMIT 1",
+                      (сейчас - 120, сейчас - 7 * 86400)).fetchone()
+        if not з:
+            return Response(status_code=204)
+        c.execute("UPDATE стойка_печать SET взято=? WHERE id=?", (сейчас, з["id"]))
+    название = re.sub(r"\s+", " ", з["название"])[:90]
+    return Response(f"qr 1\n{з['ссылка']}\n{название}\n{з['код']}\n", media_type="text/plain; charset=utf-8",
+                    headers={"X-Job": str(з["id"]), "Cache-Control": "no-store"})
+
+
+@б.app.post("/api/принтер/готово")
+@б.app.post("/api/printer/done")
+async def принтер_готово(ключ: str = "", id: int = 0, key: str = ""):
+    _плата(ключ or key)
+    _печать_схема()
+    with б.бд() as c:
+        c.execute("UPDATE стойка_печать SET готово=? WHERE id=?", (time.time(), id))
+    return {"ок": True}
 
 
 _ВХОД_HTML = r"""<!doctype html>
@@ -417,6 +700,11 @@ input{-webkit-user-select:text;user-select:text}
 .стойка-статус{font-size:14px;color:#326acf;min-height:1.4em;margin:2px 0 0}
 .стойка-статус.нет{color:#9A6200}
 .сойка{width:120px;height:120px;margin:0 0 -4px -14px;flex:none}
+.тихо-кр{margin:4px 0 0;font-size:14px;opacity:.7}
+#политика-окно{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.5);display:flex;flex-direction:column;padding:4vh 4vw}
+#политика-окно[hidden]{display:none}
+#политика-окно iframe{flex:1;border:0;border-radius:14px 14px 0 0;background:#fff}
+#политика-окно button{min-height:64px;font-size:20px;border:0;border-radius:0 0 14px 14px;background:#326acf;color:#fff}
 .vhod__note{max-width:420px;font-size:15px;line-height:1.45;opacity:var(--o2)}
 .login__form{padding-top:84px;padding-bottom:28px;gap:8px}
 .login__form h1{font-size:clamp(40px,4.4vw,60px);line-height:1.02}
@@ -459,30 +747,34 @@ input{-webkit-user-select:text;user-select:text}
     <h1>Привет! Я&nbsp;Сойка</h1>
     <p class="lead">Я&nbsp;стойка библиотеки: через меня берут и&nbsp;сдают книги. Чтобы я&nbsp;заработала, меня один раз включает сотрудник библиотеки. Читателям входить не&nbsp;нужно.</p>
     <p class="vhod__note" id="читатель" hidden>Сейчас во&nbsp;мне вошёл читатель, а&nbsp;нужен сотрудник библиотеки.</p>
-    <p class="vhod__divider">Проще всего с&nbsp;телефона: наведите камеру на&nbsp;мой QR</p>
+    <p class="vhod__divider">Сотруднику проще всего с&nbsp;телефона: наведите камеру на&nbsp;мой QR</p>
     <p class="vhod__divider">или по&nbsp;паролю</p>
     <label class="field"><span>Логин</span><input id="логин" autocomplete="username" autocapitalize="none" spellcheck="false" oninput="сброс()"></label>
     <div class="field"><label for="пароль"><span>Пароль</span></label><div class="vhod__pass"><input id="пароль" type="password" autocomplete="current-password" oninput="сброс()"><button class="vhod__eye" type="button" onclick="показПароль(this)" aria-label="Показать пароль">Показать</button></div></div>
     <label class="field" id="поле-код" hidden><span>Код из аутентификатора</span><input id="код" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" oninput="сброс()"></label>
     <p class="vhod__error" id="ошибка" role="alert" hidden></p>
-    <label class="vhod__consent"><input type="checkbox" id="согласие" onchange="сброс()"><span>Я&nbsp;прочитал(а) и&nbsp;соглашаюсь с&nbsp;политикой конфиденциальности и&nbsp;обработкой персональных данных.</span></label>
+    <label class="vhod__consent"><input type="checkbox" id="согласие" onchange="сброс()"><span>Я&nbsp;прочитал(а) и&nbsp;соглашаюсь с&nbsp;<a href="/privacy" id="политика">политикой конфиденциальности</a> и&nbsp;обработкой персональных данных.</span></label>
     <div class="login__alt"><button class="btn" id="кнопка-войти" type="submit"><span class="btn__fill"></span><span class="btn__label">Войти</span><svg class="btn__arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
   </form>
   <div class="login__media">
     <img src="static/uchhab-v4/assets/img/rechnaya-900.webp" srcset="static/uchhab-v4/assets/img/rechnaya-900.webp 900w, static/uchhab-v4/assets/img/rechnaya-2000.webp 2000w" sizes="(max-width:900px) 100vw, 58vw" alt="Корпус техникума на Речной, цветущая яблоня">
     <div class="vhod__qr">
       <div class="стойка-qr" id="qr" aria-label="QR для входа"></div>
-      <div><strong>Откройте меня на&nbsp;телефоне</strong>
+      <div><strong>Активация стойки сотрудником</strong><p class="тихо-кр">Читателям этот QR сканировать не&nbsp;нужно.</p>
         <ol><li>Возьмите телефон, где вы&nbsp;вошли в&nbsp;УчХаб как библиотекарь, и&nbsp;откройте камеру.</li><li>Наведите на&nbsp;этот QR и&nbsp;откройте ссылку.</li><li>Нажмите «Пустить». Дальше я&nbsp;сама.</li></ol>
         <p class="стойка-статус" id="статус" role="status"></p></div>
     </div>
   </div>
 </main>
 
+<div id="политика-окно" hidden><iframe title="Политика конфиденциальности"></iframe><button type="button" id="политика-закрыть">Закрыть и вернуться ко входу</button></div>
 <script src="стойка-qr.js"></script>
 <script>
 const $=s=>document.querySelector(s);
 if('{{читатель}}') $('#читатель').hidden=false;
+// у стойки нет вкладок и кнопки «Назад»: политику показываем поверх входа, а не уводим со страницы
+$('#политика').addEventListener('click',e=>{ e.preventDefault(); const о=$('#политика-окно'); о.querySelector('iframe').src='/privacy'; о.hidden=false; });
+$('#политика-закрыть').addEventListener('click',()=>{ $('#политика-окно').hidden=true; });
 function сброс(){ $('#ошибка').hidden=true; ['логин','пароль','код'].forEach(i=>$('#'+i).removeAttribute('aria-invalid')); }
 function показПароль(b){ const p=$('#пароль'); const v=p.type==='password'; p.type=v?'text':'password'; b.textContent=v?'Скрыть':'Показать'; b.setAttribute('aria-label',v?'Скрыть пароль':'Показать пароль'); }
 function ошибкаВход(t,поля){ const о=$('#ошибка'); о.textContent=t.charAt(0).toUpperCase()+t.slice(1); о.hidden=false; (поля||['логин','пароль']).forEach(i=>$('#'+i).setAttribute('aria-invalid','true')); }
