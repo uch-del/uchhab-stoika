@@ -1,0 +1,1277 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script>try{ document.documentElement.dataset.тема=JSON.parse(localStorage.getItem('стойка-тема'))||'светлая'; }catch(_){ document.documentElement.dataset.тема='светлая'; }
+// новогодний фон: «сам по датам» (10 декабря — 20 января), всегда или никогда
+(function(){ let ф='авто'; try{ ф=JSON.parse(localStorage.getItem('стойка-фон'))||'авто'; }catch(_){}
+  const д=new Date(), м=д.getMonth()+1, ч=д.getDate(), сезон=(м===12&&ч>=10)||(м===1&&ч<=20);
+  document.documentElement.dataset.фон=ф==='новогодний'||(ф==='авто'&&сезон)?'новогодний':''; })();</script>
+<title>Стойка библиотеки — УчХаб</title>
+<meta name="стойка-версия" content="разработка">
+<link rel="icon" href="data:,">
+<style>
+/* Стойка библиотеки на дизайн-системе УчХаба «Тетрадь» (тёмная тема): Onest 300/400, чернила, бумага, сигнальный синий.
+   Двигаем только transform и opacity, одна кривая на всё — слабому планшету легко. */
+@font-face{font-family:"Onest";font-weight:300;font-display:swap;src:url(static/uchhab-v4/assets/fonts/onest-cyrillic-300-normal.woff2) format("woff2");unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+@font-face{font-family:"Onest";font-weight:400;font-display:swap;src:url(static/uchhab-v4/assets/fonts/onest-cyrillic-400-normal.woff2) format("woff2");unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+@font-face{font-family:"Onest";font-weight:300;font-display:swap;src:url(static/uchhab-v4/assets/fonts/onest-latin-300-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+2000-206F}
+@font-face{font-family:"Onest";font-weight:400;font-display:swap;src:url(static/uchhab-v4/assets/fonts/onest-latin-400-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+2000-206F}
+:root{--fg:#ECE9E2;--bg:#0E1113;--accent:#6E8BFF;--on-accent:#0E1113;--surface:#191c1d;--surface-2:#222526;--hair:rgba(236,233,226,.16);
+  --ok:#5FD39A;--warn:#E7B04A;--err:#FF7A6E;--o2:.74;--o3:.56;--ease:cubic-bezier(.22,1,.36,1);
+  --ff:"Onest",Roboto,"Segoe UI",Arial,sans-serif;--gut:clamp(20px,3.4vw,48px)}
+:root[data-тема="светлая"]{--fg:#101315;--bg:#F4F2EC;--accent:#2F5BFF;--on-accent:#FFFFFF;--surface:#FFFFFF;--surface-2:#ECE9E2;
+  --hair:rgba(16,19,21,.14);--ok:#17804F;--warn:#9A6200;--err:#C2372B;--o2:.72;--o3:.56;--тень:0 1px 2px rgba(16,19,21,.06),0 8px 24px rgba(16,19,21,.06)}
+:root[data-тема="светлая"] .окно{background:rgba(244,242,236,.9)}
+:root[data-тема="светлая"] .окно .внутри,:root[data-тема="светлая"] .путь-кн,:root[data-тема="светлая"] .кто{box-shadow:inset 0 0 0 1px var(--hair),var(--тень)}
+:root[data-тема="светлая"] .обои .луч-фото{display:none}
+:root[data-фон="новогодний"]{--фон-г:url(static/stoika/fon-tyom-g.webp);--фон-в:url(static/stoika/fon-tyom-v.webp);--дымка:rgba(14,17,19,.72)}
+:root[data-фон="новогодний"][data-тема="светлая"]{--фон-г:url(static/stoika/fon-svet-g.webp);--фон-в:url(static/stoika/fon-svet-v.webp);--дымка:rgba(244,242,236,.74)}
+/* фон на весь экран под дымкой: текст поверх читается в любой теме */
+#фон{display:none;position:fixed;inset:0;z-index:0;background:var(--фон-г) center/cover no-repeat,var(--bg);pointer-events:none}
+#фон::after{content:"";position:absolute;inset:0;background:var(--дымка)}
+:root[data-фон="новогодний"] #фон{display:block}
+:root[data-фон="новогодний"] body{background:transparent}
+:root[data-фон="новогодний"] .верх,:root[data-фон="новогодний"] .середина,:root[data-фон="новогодний"] .низ{position:relative;z-index:1}
+@media (orientation:portrait){#фон{background-image:var(--фон-в)}}
+#снег{display:none;position:fixed;inset:0;z-index:2;pointer-events:none;overflow:hidden}
+:root[data-фон="новогодний"] #снег{display:block}
+#снег i{position:absolute;top:-12px;width:var(--р);height:var(--р);border-radius:50%;background:#fff;opacity:.75;box-shadow:0 0 4px rgba(120,150,255,.35);
+  animation:снежинка var(--т) linear infinite;animation-delay:var(--з)}
+:root[data-тема="светлая"] #снег i{background:#9DB4FF;opacity:.6}
+@keyframes снежинка{to{transform:translate3d(var(--в),calc(100vh + 24px),0)}}
+body.спит #снег i{animation-play-state:paused}
+@media (prefers-reduced-motion:reduce){#снег{display:none!important}}
+/* ── новогоднее оформление: гирлянда, ёлка, подарок, шары вместо точек ── */
+:root[data-фон="новогодний"] .верх::after{content:"";position:absolute;left:0;right:0;bottom:-15px;height:22px;background:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22160%22 height=%2222%22 viewBox=%220 0 160 22%22%3E%3Cpath d=%22M0 4 Q20 14 40 4 T80 4 T120 4 T160 4%22 fill=%22none%22 stroke=%22%232E5E3A%22 stroke-width=%221.6%22/%3E%3Crect x=%2218.4%22 y=%228.5%22 width=%223.2%22 height=%223%22 fill=%22%232E5E3A%22/%3E%3Cellipse cx=%2220%22 cy=%2215.5%22 rx=%223.6%22 ry=%225%22 fill=%22%23FF5A5A%22/%3E%3Crect x=%2258.4%22 y=%228.5%22 width=%223.2%22 height=%223%22 fill=%22%232E5E3A%22/%3E%3Cellipse cx=%2260%22 cy=%2215.5%22 rx=%223.6%22 ry=%225%22 fill=%22%23FFC93C%22/%3E%3Crect x=%2298.4%22 y=%228.5%22 width=%223.2%22 height=%223%22 fill=%22%232E5E3A%22/%3E%3Cellipse cx=%22100%22 cy=%2215.5%22 rx=%223.6%22 ry=%225%22 fill=%22%235FD39A%22/%3E%3Crect x=%22138.4%22 y=%228.5%22 width=%223.2%22 height=%223%22 fill=%22%232E5E3A%22/%3E%3Cellipse cx=%22140%22 cy=%2215.5%22 rx=%223.6%22 ry=%225%22 fill=%22%236E8BFF%22/%3E%3C/svg%3E") repeat-x 0 0/160px 22px;pointer-events:none;z-index:3}
+:root[data-фон="новогодний"] .верх::before{content:"";position:absolute;left:0;right:0;bottom:-15px;height:22px;background:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22160%22 height=%2222%22 viewBox=%220 0 160 22%22%3E%3Ccircle cx=%2220%22 cy=%2215.5%22 r=%227%22 fill=%22%23FF5A5A%22 opacity=%22.45%22/%3E%3Ccircle cx=%22100%22 cy=%2215.5%22 r=%227%22 fill=%22%235FD39A%22 opacity=%22.45%22/%3E%3C/svg%3E") repeat-x 0 0/160px 22px;pointer-events:none;z-index:2;filter:blur(3px);animation:мерцание 2.4s steps(2) infinite}
+@keyframes мерцание{50%{opacity:.15}}
+body.спит .верх::before{animation-play-state:paused}
+:root[data-фон="новогодний"] .знак{position:relative}
+.колпак{display:none;position:absolute;left:-7px;top:-13px;width:26px;height:22px;transform:rotate(-18deg);pointer-events:none}
+:root[data-фон="новогодний"] .колпак{display:block}
+:root[data-фон="новогодний"] .метка::before{content:"❄";width:auto;height:auto;background:none;font-size:13px;line-height:1}
+:root[data-фон="новогодний"] .шаги li.сейчас i{background:#D9343A;color:#fff;position:relative;overflow:visible}
+:root[data-фон="новогодний"] .шаги li.сейчас i::before{content:"";position:absolute;top:-5px;left:50%;width:8px;height:5px;margin-left:-4px;background:#C9A227;border-radius:2px 2px 0 0}
+:root[data-фон="новогодний"] .шаги li.да i{color:#2F8F5B;box-shadow:inset 0 0 0 1px #2F8F5B}
+:root[data-фон="новогодний"] .кн.главная::before{content:"";position:absolute;inset:-3px;border-radius:inherit;padding:3px;pointer-events:none;
+  background:repeating-linear-gradient(135deg,#D9343A 0 10px,#ffffff 10px 20px);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;opacity:.9}
+:root[data-фон="новогодний"] .кн.главная{position:relative}
+:root[data-фон="новогодний"] .дни .кн[aria-pressed=true]{background:#D9343A;color:#fff}
+:root[data-фон="новогодний"] .путь-кн{position:relative;overflow:hidden}
+:root[data-фон="новогодний"] .путь-кн::after{content:"";position:absolute;right:-6px;top:-6px;width:64px;height:64px;background:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Cg stroke=%22%232E7D4F%22 stroke-width=%222%22 stroke-linecap=%22round%22%3E%3Cpath d=%22M64 8 L18 40%22/%3E%3Cpath d=%22M52 16l-6-10M44 22l-8-10M36 27l-8-9M28 33l-8-8M52 16l10 4M44 22l11 4M36 27l11 5M28 33l10 6%22/%3E%3C/g%3E%3Ccircle cx=%2230%22 cy=%2246%22 r=%226%22 fill=%22%23D9343A%22/%3E%3Crect x=%2228%22 y=%2238%22 width=%224%22 height=%223%22 fill=%22%23C9A227%22/%3E%3Ccircle cx=%2248%22 cy=%2230%22 r=%224.5%22 fill=%22%236E8BFF%22/%3E%3Crect x=%2246.5%22 y=%2224%22 width=%223%22 height=%222.5%22 fill=%22%23C9A227%22/%3E%3C/svg%3E") no-repeat center/contain;pointer-events:none;opacity:.95}
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:var(--ff);font-weight:400;-webkit-user-select:none;user-select:none;overflow:hidden;-webkit-font-smoothing:antialiased}
+body{display:flex;flex-direction:column;font-size:clamp(16px,1.6vw,22px);line-height:1.45}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
+input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+[hidden]{display:none!important}
+.метка-м{font-size:12px;line-height:1.8;text-transform:uppercase;letter-spacing:.18em;opacity:var(--o3)}
+
+/* шапка: знак УчХаба, режим, связь, часы */
+.верх{display:flex;align-items:center;gap:24px;padding:16px var(--gut);font-size:14px;border-bottom:1px solid var(--hair)}
+.знак{display:inline-flex;align-items:center;gap:10px;font-size:19px;letter-spacing:-.02em;white-space:nowrap}
+.знак svg{width:26px;height:26px}.знак small{font-size:13px;opacity:var(--o3);letter-spacing:0;margin-left:2px}
+.верх .режим{opacity:var(--o2)}
+.верх .пусто{flex:1}
+#кто{opacity:var(--o3)}
+.связь{opacity:var(--o2)}
+.связь::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);margin-right:8px;vertical-align:1px}
+.связь.нет{opacity:1;color:var(--warn)}.связь.нет::before{background:var(--warn)}
+.очередь{color:var(--warn)}
+.часы{font-variant-numeric:tabular-nums;font-weight:300;font-size:20px}
+
+/* сцена по центру: метка действия, вопрос, путь «откуда → куда», кнопки */
+.середина{flex:1;display:flex;align-items:center;justify-content:center;padding:clamp(12px,2.4vh,32px) var(--gut);min-height:0;overflow:auto}
+/* много на экране (бронь, подсказки): всё мельче, чтобы кнопки не уехали под журнал */
+.карта.тесно .вопрос{font-size:clamp(30px,3.8vw,52px)}.карта.тесно .путь{margin-top:12px}
+.карта.тесно .том,.карта.тесно .кто{width:clamp(112px,10.5vw,150px)}.карта.тесно .том .назв{font-size:16px}
+.карта.тесно .пояс{margin-top:10px}.карта.тесно .дни,.карта.тесно .кнопки{margin-top:12px}
+.карта.тесно .кнопки .кн{min-height:52px}
+.карта{width:min(100%,960px);display:flex;flex-direction:column;align-items:center;text-align:center;transition:transform 2s var(--ease)}
+.метка{display:inline-flex;align-items:center;gap:8px;min-height:30px;padding:0 14px;border-radius:999px;font-size:13px;letter-spacing:.06em;margin-bottom:14px;animation:подъём .5s var(--ease) both}
+.метка::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.метка.выдача{color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.метка.возврат{color:var(--ok);box-shadow:inset 0 0 0 1px var(--ok)}
+.метка.ждёт{color:var(--warn);box-shadow:inset 0 0 0 1px var(--warn)}
+.вопрос{font-weight:300;font-size:clamp(40px,5.4vw,76px);line-height:1;letter-spacing:-.04em;margin:0;text-wrap:balance}
+.вопрос .м{display:block;overflow:hidden;padding-bottom:.06em}
+.вопрос .м>span{display:block;animation:строка .7s var(--ease) both}
+.вопрос .м+.м>span{animation-delay:.08s}
+.вопрос .срок{color:var(--accent);font-size:.62em}
+.ошибка .вопрос{color:var(--err)}
+.ждём .вопрос{opacity:var(--o3);font-size:clamp(30px,3.6vw,48px)}
+.пояс{font-size:clamp(16px,1.4vw,20px);line-height:1.5;opacity:var(--o2);margin:16px auto 0;max-width:40ch}
+.пояс.акцент{color:var(--warn);opacity:1}
+
+/* путь: книга → читатель (выдача) или книга → библиотека (возврат) */
+.путь{display:flex;align-items:center;justify-content:center;gap:clamp(12px,2.4vw,32px);margin-top:clamp(18px,3vh,32px)}
+.стрелка{position:relative;width:clamp(70px,10vw,140px);height:2px;background:var(--hair);flex:none}
+.стрелка::after{content:"";position:absolute;right:-2px;top:-5px;border:6px solid transparent;border-left:9px solid var(--hair);border-right:0}
+.стрелка i{position:absolute;left:0;top:-4px;width:10px;height:10px;border-radius:50%;background:currentColor;animation:бег 1.6s var(--ease) infinite}
+.путь.выдача .стрелка{color:var(--accent)}.путь.возврат .стрелка{color:var(--ok)}
+.путь.выдача .стрелка,.путь.выдача .стрелка::after{background-color:transparent}
+.путь .стрелка{background:linear-gradient(90deg,var(--hair),currentColor)}
+.путь .стрелка::after{border-left-color:currentColor}
+.путь.готово .стрелка i{animation:none;opacity:0}
+.путь.готово .том{animation:уехала .9s var(--ease) both}
+.путь.готово .кто{animation:приняла .9s var(--ease) both}
+.путь.идёт .стрелка i{animation-duration:.6s}
+
+/* книга как книга: корешок, название, автор */
+.том{margin:0;width:clamp(150px,15vw,200px);animation:подъём .6s var(--ease) both}
+.том .обл{position:relative;aspect-ratio:3/4;background:var(--ф);color:var(--т);padding:16px 14px 14px 22px;display:flex;flex-direction:column;justify-content:space-between;text-align:left;
+  box-shadow:0 18px 30px -18px rgba(0,0,0,.7)}
+.том .обл::before{content:"";position:absolute;left:0;top:0;bottom:0;width:8px;background:rgba(0,0,0,.22)}
+.том .обл::after{content:"";position:absolute;left:8px;top:0;bottom:0;width:1px;background:rgba(255,255,255,.18)}
+.том .назв{font-weight:300;font-size:clamp(17px,1.7vw,23px);line-height:1.1;letter-spacing:-.02em;overflow:hidden;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical}
+.том .авт{font-size:13px;opacity:.75}
+.том figcaption{font-size:14px;opacity:var(--o2);margin-top:10px;min-height:1.4em}
+.том.пусто .обл{background:transparent;box-shadow:inset 0 0 0 1px var(--hair);color:var(--fg);opacity:.5;align-items:center;justify-content:center}
+.том.пусто .обл::before,.том.пусто .обл::after{display:none}
+.том.пусто .назв{font-size:48px}
+.одна-книга{margin-top:24px}
+
+/* читатель и библиотека — такие же по размеру плитки */
+.кто{margin:0;width:clamp(150px,15vw,200px);aspect-ratio:3/4;background:var(--surface);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:14px;
+  animation:подъём .6s var(--ease) .08s both}
+.кто .лицо{width:64px;height:64px;border-radius:50%;background:var(--fg);color:var(--bg);display:flex;align-items:center;justify-content:center;font-size:22px;margin-bottom:8px}
+.кто .лицо svg{width:34px;height:34px}
+.кто b{font-weight:400;font-size:18px;line-height:1.2}
+.кто span{font-size:13px;opacity:var(--o2);line-height:1.35}
+.кто.пусто{background:transparent;box-shadow:inset 0 0 0 1px var(--hair)}
+.кто.пусто .лицо{background:transparent;box-shadow:inset 0 0 0 1px var(--hair);color:var(--fg);opacity:.6}
+.кто.новый .лицо{animation:появилось .5s var(--ease) both}
+.кто.полка .лицо{background:var(--ok);color:var(--bg)}
+.путь.выдача .кто:not(.пусто) .лицо{background:var(--accent);color:var(--on-accent)}
+
+/* кнопки: таблетки, как .btn на сайте */
+.кнопки{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;margin-top:clamp(18px,3vh,28px);align-items:center}
+.кн{display:inline-flex;align-items:center;justify-content:center;gap:12px;min-height:64px;padding:0 32px;border-radius:999px;font-size:19px;white-space:nowrap;
+  background:transparent;box-shadow:inset 0 0 0 1px var(--hair);transition:transform .4s var(--ease),background .4s var(--ease)}
+.кн:active{transform:scale(.97)}
+.кн:disabled{opacity:.45}
+.кн.главная{background:var(--fg);color:var(--bg);box-shadow:none;min-width:200px}
+.кн.выдать{background:var(--accent);color:var(--on-accent)}
+.кн.сдать{background:var(--ok);color:var(--bg)}
+.кн svg{width:18px;height:18px}
+.кн.мал{min-height:36px;padding:0 16px;font-size:13px}
+.дни{display:inline-flex;gap:4px;padding:4px;border-radius:999px;box-shadow:inset 0 0 0 1px var(--hair);margin-top:clamp(16px,2.6vh,24px)}
+.дни .кн{min-height:48px;padding:0 20px;font-size:16px;box-shadow:none}
+.дни .кн[aria-pressed=true]{background:var(--fg);color:var(--bg)}
+.дни+.пояс{margin-top:10px}
+.руками{display:flex;align-items:center;gap:14px;border-bottom:1px solid var(--hair);padding:6px 0;margin:24px auto 0;width:min(100%,460px)}
+.руками input{flex:1;border:0;background:transparent;font-size:clamp(17px,1.5vw,21px);font-weight:300;padding:6px 0;min-width:0;-webkit-user-select:text;user-select:text}
+.руками input::placeholder{color:inherit;opacity:.4}
+.руками input:focus{outline:none}
+.руками .кн{min-height:40px;padding:0 18px;font-size:14px}
+.подсказки{list-style:none;margin:6px auto 0;padding:0;width:min(100%,460px);text-align:left}
+.подсказки button{display:flex;justify-content:space-between;gap:12px;width:100%;min-height:52px;padding:10px 4px;border:0;border-bottom:1px solid var(--hair);background:none;color:inherit;font:inherit;font-size:clamp(16px,1.4vw,19px);text-align:left;cursor:pointer}
+.подсказки button:active{background:var(--surface)}
+.подсказки small{opacity:var(--o3);font-size:.85em;white-space:nowrap}
+.подсказки .нов{color:var(--accent)}
+.подсказки .долг{color:var(--warn);opacity:1}
+.кто .долг{color:var(--warn)}
+
+/* ожидание */
+.qr{width:clamp(110px,14vh,170px);height:auto;color:var(--fg);margin:clamp(18px,3.4vh,36px) auto 0}
+.qr .луч{animation:луч 3.2s var(--ease) infinite}
+.покой-ряд{display:flex;align-items:center;gap:clamp(28px,5vw,72px);width:100%}
+.покой-текст{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;text-align:left}
+.покой-текст .вопрос{text-align:left}
+.подзаг{font-size:clamp(17px,1.6vw,22px);opacity:var(--o2);margin:12px 0 0}
+.пути{display:grid;grid-template-columns:1fr 1fr;gap:14px;width:100%;margin-top:clamp(20px,3.6vh,36px)}
+.путь-кн{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:22px 22px 20px;border-radius:20px;background:var(--surface);
+  box-shadow:inset 0 0 0 1px var(--hair);border:0;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:transform .3s var(--ease),box-shadow .3s}
+.путь-кн:active{transform:scale(.98)}
+.путь-кн svg{width:38px;height:38px;margin-bottom:6px}
+.путь-кн b{font-weight:300;font-size:clamp(30px,3.2vw,44px);line-height:1;letter-spacing:-.03em}
+.путь-кн span{font-size:15px;opacity:var(--o2)}
+.путь-кн.взять svg{color:var(--accent)}.путь-кн.сдать svg{color:var(--ok)}
+.путь-кн.горит{box-shadow:inset 0 0 0 2px currentColor}.путь-кн.взять.горит{color:var(--accent)}.путь-кн.сдать.горит{color:var(--ok)}
+.путь-кн.горит b,.путь-кн.горит span{color:var(--fg)}
+.покой-текст .руками{margin:20px 0 0;width:100%}
+.покой-текст .нк-кн{margin-top:12px}
+.ключ-ряд{display:flex;flex-direction:column;gap:14px;align-items:center;text-align:center;max-width:640px;margin:6px auto 4px}
+.сотр{display:flex;flex-direction:column;gap:12px;align-items:center;width:min(420px,100%);margin:0 auto}
+.сотр label{display:flex;flex-direction:column;gap:6px;width:100%;font-size:15px;text-align:left;opacity:.9}
+.сотр input{font:inherit;font-size:20px;padding:12px 16px;border-radius:14px;border:1px solid color-mix(in srgb,var(--fg) 25%,transparent);background:var(--surface);color:var(--fg);-webkit-user-select:text;user-select:text}
+.сотр .сойка-ключ{width:110px;height:110px}
+.сотр-знак{display:inline-flex;align-items:center;gap:6px;border:0;background:transparent;color:inherit;font:inherit;font-size:14px;opacity:.55;padding:6px 10px;border-radius:999px;cursor:pointer}
+.сотр-знак svg{width:20px;height:20px}.сотр-знак:active{opacity:1;background:color-mix(in srgb,var(--fg) 10%,transparent)}
+@media (orientation:portrait){.сотр-знак span{display:none}}
+.на-руках{list-style:none;margin:14px auto 0;padding:0;max-width:640px;width:100%;text-align:left}
+.на-руках li{display:flex;align-items:center;gap:12px;padding:8px 0;border-top:1px solid color-mix(in srgb,var(--fg) 12%,transparent)}
+.на-руках li span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.на-руках li small{opacity:.7;white-space:nowrap}
+.на-руках li.долг small{color:var(--warn,#c0392b);opacity:1}
+.тел-ключ{flex-direction:row;gap:28px;text-align:left;max-width:760px}.тел-ключ .q{flex:none;width:260px;height:260px;background:#fff;border-radius:18px;padding:12px;display:grid;place-items:center;box-sizing:border-box}
+.тел-ключ .q svg{width:100%;height:100%}.тел-ключ ol{margin:0;padding-left:1.2em;font-size:19px;line-height:1.5}.тел-ключ ol li{margin:0 0 8px}
+@media (orientation:portrait){.тел-ключ{flex-direction:column;text-align:center}.тел-ключ ol{text-align:left}}
+.сотр.склав{width:min(880px,100%);gap:10px}.сотр.склав .сойка-ключ{width:64px;height:64px}
+.сотр .поля{display:flex;gap:12px;width:100%}.сотр .поля label{flex:1;min-width:0}
+.сотр input.тут{outline:3px solid var(--accent);outline-offset:1px}
+.клава{display:flex;flex-direction:column;gap:7px;width:100%;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+.клава div{display:flex;gap:7px;justify-content:center}
+.клава button{flex:1 1 0;max-width:72px;min-height:54px;border-radius:12px;border:1px solid color-mix(in srgb,var(--fg) 18%,transparent);background:var(--surface);color:var(--fg);font:inherit;font-size:22px;padding:0}
+.клава button:active{background:color-mix(in srgb,var(--accent) 25%,var(--surface))}
+.клава button.шир{flex:1.6 1 0;max-width:120px;font-size:17px}.клава button.прб{flex:4 1 0;max-width:300px}
+.клава button.горит{background:var(--fg);color:var(--bg)}
+#клава-низ{position:fixed;left:0;right:0;bottom:0;z-index:1000;background:var(--bg);box-shadow:0 -10px 30px rgba(0,0,0,.18);padding:10px 12px 14px}
+#клава-низ .клава{max-width:900px;margin:0 auto}
+.экз{display:flex;align-items:center;gap:14px;font-size:18px}.экз b{min-width:2ch;text-align:center;font-size:24px;font-weight:400}.экз .кн{min-width:52px;font-size:22px}
+@media (orientation:landscape){.сотр.склав .сойка-ключ,.сотр.склав .пояс.подсказ{display:none}.сотр.склав{gap:8px}.сотр.склав input{padding:9px 14px}.клава{gap:6px}.клава div{gap:6px}.клава button{min-height:46px;font-size:20px}}
+@media (orientation:portrait){.сотр .поля{flex-direction:column}.клава button{min-height:58px;font-size:21px}}
+.сойка-ключ{width:150px;height:150px;flex:none}.сойка-ключ.мал{width:96px;height:96px;display:block;margin:0 auto -4px}
+.ключ-знак{flex:none;width:84px;height:84px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent)}
+.ключ-знак svg{width:46px;height:46px}
+.ключ-ряд .пояс{margin:0 0 10px}
+.пин-точки{display:flex;gap:14px;margin:8px 0 14px}.пин-точки i{width:18px;height:18px;border-radius:50%;border:2px solid currentColor;opacity:.5}.пин-точки i.да{background:currentColor;opacity:1}
+.пин-кнопки{display:grid;grid-template-columns:repeat(3,96px);gap:10px;margin:0 0 6px}.пин-кнопки .кн{min-height:64px;font-size:26px;justify-content:center}
+#н-пин-кнопки{grid-template-columns:repeat(3,110px)}#н-пин-кнопки .кн{min-height:52px;font-size:20px}
+.обои{margin:0;flex:none;width:clamp(240px,29vw,380px);aspect-ratio:3/4;border-radius:22px;overflow:hidden;background:var(--surface);position:relative;animation:подъём .9s var(--ease) both}
+.обои img{width:100%;height:100%;object-fit:cover;display:block;transition:opacity .45s var(--ease)}
+.обои .луч-фото{position:absolute;inset:auto 0 0;height:40%;background:linear-gradient(transparent,rgba(14,17,19,.55))}
+.шаги{display:flex;gap:8px;align-items:center;list-style:none;margin:0 0 14px;padding:0;font-size:14px;opacity:.9}
+.шаги li{display:flex;align-items:center;gap:8px;opacity:.5}
+.шаги li+li::before{content:"";width:22px;height:1px;background:var(--hair)}
+.шаги i{width:22px;height:22px;border-radius:50%;box-shadow:inset 0 0 0 1px var(--hair);display:inline-flex;align-items:center;justify-content:center;font-style:normal;font-size:12px}
+.шаги li.сейчас{opacity:1}.шаги li.сейчас i{background:var(--accent);color:var(--on-accent);box-shadow:none}
+.шаги li.да{opacity:.8}.шаги li.да i{background:transparent;color:var(--ok);box-shadow:inset 0 0 0 1px var(--ok)}
+.карта.тесно .шаги{margin-bottom:8px}
+#крупно[aria-pressed="true"]{background:var(--fg);color:var(--bg)}
+body.крупно .середина{zoom:1.16}
+.два-пути{display:flex;gap:clamp(24px,5vw,72px);justify-content:center;margin-top:clamp(18px,3.4vh,36px)}
+.два-пути div{display:flex;flex-direction:column;align-items:center;gap:2px}
+.два-пути b{font-weight:400;font-size:20px}
+.два-пути span:last-child{font-size:14px;opacity:var(--o2)}
+.точка{width:10px;height:10px;border-radius:50%;margin-bottom:6px}
+.точка.выдача{background:var(--accent)}.точка.возврат{background:var(--ok)}
+body.спит .луч,body.спит .карта,body.спит .стрелка i{animation-play-state:paused}
+.тряска{animation:тряска .3s ease-in-out 2}
+
+/* журнал */
+.низ{border-top:1px solid var(--hair);padding:10px var(--gut) 14px;font-size:14px;max-height:26vh;overflow:auto}
+.низ .строка{display:flex;align-items:center;gap:16px}
+.низ h2{font-size:12px;font-weight:400;text-transform:uppercase;letter-spacing:.18em;opacity:var(--o3);margin:4px 0 6px}
+.низ ol{list-style:none;margin:0;padding:0}
+.низ li{display:flex;gap:16px;padding:6px 0;border-top:1px solid var(--hair);opacity:var(--o2)}
+.низ li:first-child{opacity:1}
+.низ li .в{font-variant-numeric:tabular-nums;min-width:3em;opacity:var(--o3)}
+.низ li .ч{flex:1}
+.низ li .с{white-space:nowrap}.низ li .с.ждёт{color:var(--warn)}.низ li .с.нет{color:var(--err)}
+
+.окно{position:fixed;inset:0;z-index:10;background:rgba(14,17,19,.86);display:flex;align-items:center;justify-content:center}
+.окно .внутри{background:var(--surface);padding:28px 32px;text-align:center;min-width:300px;max-height:calc(100vh - 24px);overflow:auto}
+.пин{font-size:34px;font-weight:300;letter-spacing:.4em;min-height:1.4em}
+.клавы{display:grid;grid-template-columns:repeat(3,76px);gap:8px;justify-content:center;margin:16px 0}
+.клавы .кн{min-width:0;padding:0;font-size:24px;font-weight:300}
+
+@keyframes строка{from{transform:translateY(105%)}to{transform:none}}
+@keyframes подъём{from{transform:translateY(24px);opacity:0}to{transform:none;opacity:1}}
+@keyframes уход{to{transform:translateY(24px);opacity:0}}
+@keyframes бег{from{transform:translateX(0);opacity:0}20%{opacity:1}80%{opacity:1}to{transform:translateX(calc(clamp(70px,10vw,140px) - 10px));opacity:0}}
+@keyframes уехала{to{transform:translateX(22%) scale(.94);opacity:.4}}
+@keyframes приняла{0%,30%{transform:none}55%{transform:scale(1.05)}to{transform:none}}
+@keyframes появилось{from{transform:scale(.6);opacity:0}to{transform:none;opacity:1}}
+@keyframes тряска{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+@keyframes луч{0%,100%{transform:translateY(-34px)}50%{transform:translateY(34px)}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+/* вертикальный экран 800×1280: слово сверху, книга под ним */
+@media (orientation:portrait){.покой-ряд{flex-direction:column;gap:28px}.покой-текст{align-items:center;text-align:center}.покой-текст .вопрос{text-align:center}.обои{width:min(64vw,440px);aspect-ratio:4/3}.пути{max-width:620px}.вопрос{font-size:clamp(44px,8vw,80px)}.том,.кто{width:clamp(170px,26vw,240px)}.низ{max-height:30vh}}
+
+/* настройки: открываются сканом служебного кода или бейджа сотрудника */
+.настройки .внутри{text-align:left;min-width:min(560px,90vw);padding:32px 36px}
+.настройки h2{font-weight:300;font-size:40px;letter-spacing:-.03em;line-height:1;margin:0 0 6px}
+.настройки .ряд{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 0;border-top:1px solid var(--hair)}
+.настройки .ряд>span{opacity:var(--o2)}
+.тел-qr .q svg{display:block;width:170px;height:170px}
+.тел-qr{display:flex;gap:20px;align-items:center;padding:0 0 16px}.тел-qr .q{background:#fff;padding:10px;flex:none}.тел-qr .q img,.тел-qr .q canvas{display:block}.тел-qr ol{margin:0;padding-left:18px;font-size:15px;opacity:var(--o2)}
+.настройки code{font-family:Consolas,monospace;font-size:15px;letter-spacing:.04em}
+</style>
+</head>
+<body>
+<div id="фон" aria-hidden="true"></div>
+<div id="снег" aria-hidden="true"></div>
+<div class="верх">
+  <span class="знак"><svg class="колпак" viewBox="0 0 26 22" aria-hidden="true"><path d="M3 18 C6 8 12 2 20 4 C17 7 16 11 17 16 Z" fill="#D9343A"/><rect x="1" y="16" width="19" height="5" rx="2.5" fill="#fff"/><circle cx="21" cy="4" r="3" fill="#fff"/></svg><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="1" y="1" width="30" height="30" rx="15" fill="currentColor"/><path d="M9 10v7a7 7 0 0 0 14 0v-7" fill="none" style="stroke:var(--bg)" stroke-width="2" stroke-linecap="round"/><circle cx="16" cy="17" r="2.2" fill="#6E8BFF"/></svg>УчХаб<small>Библиотека</small></span>
+  <span class="режим" id="режим"></span>
+  <button class="сотр-знак" id="сотр-знак" type="button" title="Вход сотрудника"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="14" cy="20" r="7" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M21 20h14M30 20v5M34 20v4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span>Сотрудник</span></button>
+  <span id="кто"></span>
+  <span class="пусто"></span>
+  <span class="очередь" id="очередь" hidden></span>
+  <button class="кн мал" type="button" id="крупно" aria-pressed="false" hidden>Крупный текст</button>
+  <span class="связь" id="связь">На связи</span>
+  <span class="часы" id="часы"></span>
+</div>
+
+<main class="середина"><div class="карта" id="карта" aria-live="polite"></div></main>
+
+<div class="низ">
+  <h2>Сегодня на стойке</h2>
+  <ol id="журнал"></ol>
+</div>
+
+<div class="окно настройки" id="настройки" hidden><div class="внутри">
+  <h2>Настройки стойки</h2>
+  <p class="пояс" style="margin:0 0 16px">Открылись по служебному коду или бейджу сотрудника.</p>
+  <div class="ряд"><span>Режим</span><div class="дни" style="margin:0" id="н-режим"><button class="кн" type="button" data-режим="библиотекарь">Библиотекарь</button><button class="кн" type="button" data-режим="сам">Самообслуживание</button></div></div>
+  <div class="ряд"><span>Срок выдачи и продления</span><div class="дни" style="margin:0" id="н-срок"><button class="кн" type="button" data-срок="7">7 дней</button><button class="кн" type="button" data-срок="14">14 дней</button><button class="кн" type="button" data-срок="30">30 дней</button></div></div>
+  <div class="ряд"><span>Самообслуживание: книг на руках<br><small style="opacity:.6">больше — только с бейджем библиотекаря</small></span><div class="дни" style="margin:0" id="н-лимит"><button class="кн" type="button" data-лимит="0">Без лимита</button><button class="кн" type="button" data-лимит="3">3</button><button class="кн" type="button" data-лимит="5">5</button><button class="кн" type="button" data-лимит="10">10</button></div></div>
+  <div class="ряд"><span>Тема</span><div class="дни" style="margin:0" id="н-тема"><button class="кн" type="button" data-тема="светлая">Светлая</button><button class="кн" type="button" data-тема="тёмная">Тёмная</button></div></div>
+  <div class="ряд"><span>Новогоднее оформление<br><small style="opacity:.6">фон, картинка, снег, поздравление</small></span><div class="дни" style="margin:0" id="н-фон"><button class="кн" type="button" data-фон="авто">Само по датам</button><button class="кн" type="button" data-фон="новогодний">Включено</button><button class="кн" type="button" data-фон="нет">Выключено</button></div></div>
+  <div class="ряд"><span>Картинки на главном<br><small style="opacity:.6">меняются раз в полторы минуты</small></span><div class="дни" style="margin:0" id="н-обои"><button class="кн" type="button" data-обои="да">Есть</button><button class="кн" type="button" data-обои="нет">Нет</button></div></div>
+  <div class="ряд"><span>PIN к бейджу<br><small style="opacity:.6" id="н-пин-про">для опасных действий: бронь другого, просрочка, сверх лимита</small></span><span><button class="кн мал" type="button" id="н-пин-да">Задать</button> <button class="кн мал" type="button" id="н-пин-нет">Убрать</button></span></div>
+  <div id="н-пин-пад" hidden style="margin:-4px 0 14px"><div class="пин-точки" id="н-пин-точки"></div><div class="пин-кнопки" id="н-пин-кнопки"></div></div>
+  <div class="ряд"><span>Служебный код</span><span><code id="н-код"></code> <button class="кн мал" type="button" id="н-новый">Сменить</button></span></div>
+  <div class="ряд" id="н-ошибки-ряд"><span id="н-ошибки"></span><button class="кн мал" type="button" data-дело="забыть">Убрать</button></div>
+  <div class="ряд"><span>Телефон вместо сканера: <b id="н-тел-статус">не подключён</b></span><span><button class="кн мал" type="button" id="н-тел">Подключить</button> <button class="кн мал" type="button" id="н-тел-откл" hidden>Отключить</button></span></div>
+  <div id="н-тел-qr" class="тел-qr" hidden></div>
+  <div class="ряд"><span>Вход планшета</span><button class="кн мал" type="button" data-дело="войти">Выйти и войти по QR</button></div>
+  <div class="кнопки"><button class="кн главная" type="button" id="н-закрыть">Готово</button></div>
+</div></div>
+
+<script>
+(()=>{
+'use strict';
+const $=s=>document.querySelector(s);
+const э=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const ПЕРСОНАЛ=['владелец','админ','библиотекарь','помощник'];
+const помню={читать:(к,п)=>{ try{ const з=localStorage.getItem('стойка-'+к); return з==null?п:JSON.parse(з); }catch(_){ return п; } },
+             писать:(к,з)=>{ try{ localStorage.setItem('стойка-'+к,JSON.stringify(з)); }catch(_){} }};
+const склон=(n,а,б,в)=>{ const д=n%10,с=n%100; return n+' '+(д===1&&с!==11?а:д>1&&д<5&&(с<12||с>14)?б:в); };
+const дата=т=>{ const м=String(т||'').match(/^(\d{4})-(\d\d)-(\d\d)/); return м?м[3]+'.'+м[2]+'.'+м[1]:''; };
+const сейчас=()=>{ const д=new Date(); return String(д.getHours()).padStart(2,'0')+':'+String(д.getMinutes()).padStart(2,'0'); };
+const сегодня=()=>new Date().toDateString();
+
+/* ── состояние ── */
+let режим=помню.читать('режим','библиотекарь');        // 'библиотекарь' | 'сам'
+let читатель=null;   // {id, имя, группа, роль, сырой, офлайн}
+let книга=null;      // ответ api/книга или {код, офлайн:true}
+let срокОбычный=+помню.читать('срок',14)||14, продление=false;
+let дней=срокОбычный, таймер=0, последнее=Date.now(), загружена=Date.now(), онлайн=true, входОк=true;
+let очередь=помню.читать('очередь',[]);
+let неПрошло=помню.читать('не-прошло',[]);
+let журнал=помню.читать('журнал',{день:сегодня(),записи:[]});
+if(журнал.день!==сегодня()) журнал={день:сегодня(),записи:[]};
+const карта=$('#карта');
+
+/* ── связь с сервером ── */
+class НетСвязи extends Error{}
+async function запрос(путь,данные){
+  let r;
+  try{ r=await fetch(путь,данные===undefined?{credentials:'same-origin',cache:'no-store'}:
+        {method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(данные)}); }
+  catch(_){ связь(false); throw new НетСвязи(); }
+  if(r.status>=500||r.status===0){ связь(false); throw new НетСвязи(); }   // сервер перезапускается — то же, что нет связи
+  связь(true);
+  const j=await r.json().catch(()=>({}));
+  if(r.status===401||r.status===403){ входОк=false; рисоватьВерх(); }
+  if(r.status===401&&!запрос.вход){ запрос.вход=setTimeout(()=>location.reload(),4000); }   // вход истёк: перезагрузка покажет QR для входа
+  if(!r.ok){ const e=new Error(typeof j.detail==='string'?j.detail:'Сервер не принял'); e.код=r.status; throw e; }
+  return j;
+}
+function связь(есть){ if(есть===онлайн) return; онлайн=есть; рисоватьВерх(); if(есть) отправитьОчередь(); }
+
+/* ── сканер: USB-сканер «печатает» код и Enter. Буквы берём по месту клавиши (e.code), поэтому русская раскладка не мешает ── */
+const ЗНАКИ={Backquote:'`~',Minus:'-_',Equal:'=+',BracketLeft:'[{',BracketRight:']}',Backslash:'\\|',Semicolon:';:',Quote:'\'"',Comma:',<',Period:'.>',Slash:'/?',Space:'  ',
+  NumpadDecimal:'..',NumpadSubtract:'--',NumpadAdd:'++',NumpadDivide:'//',NumpadMultiply:'**'};
+function знак(e){
+  const к=e.code||'', з=e.key||''; let м;
+  // английская раскладка: буква или цифра как есть, знак — если он и правда с этой клавиши
+  if(/^[A-Za-z0-9]$/.test(з)) return з;
+  if(з.length===1&&з<'\u0080'&&(!ЗНАКИ[к]||ЗНАКИ[к].indexOf(з)>=0)) return з;
+  // русская (или любая другая) раскладка: берём символ по месту клавиши
+  if((м=к.match(/^Key([A-Z])$/))) return e.shiftKey?м[1]:м[1].toLowerCase();
+  if((м=к.match(/^Digit(\d)$/))) return e.shiftKey?')!@#$%^&*('[м[1]]:м[1];
+  if((м=к.match(/^Numpad(\d)$/))) return м[1];
+  if(ЗНАКИ[к]) return ЗНАКИ[к][e.shiftKey?1:0];
+  return e.key&&e.key.length===1?e.key:'';
+}
+let буфер='', первый=0, прошлый=0, поле=null, былоВПоле='';
+addEventListener('keydown',e=>{
+  if(!настр.hidden){ if(e.key==='Escape') настр.hidden=true; return; }
+  const т=performance.now(), вПоле=e.target&&e.target.tagName==='INPUT';
+  if(e.key==='Enter'||e.key==='Tab'){
+    const быстро=буфер.length>=3&&(т-первый)/буфер.length<45;
+    if(буфер.length>=3&&(быстро||!вПоле)){
+      e.preventDefault();
+      if(вПоле&&поле===e.target) e.target.value=былоВПоле;     // сканер напечатал в поле — убираем
+      const код=буфер; буфер=''; скан(код); return;
+    }
+    буфер=''; return;
+  }
+  if(e.ctrlKey||e.altKey||e.metaKey) return;
+  const з=знак(e); if(!з) return;
+  if(!буфер||т-прошлый>(вПоле?60:800)){ буфер=''; первый=т; поле=вПоле?e.target:null; былоВПоле=вПоле?e.target.value:''; }
+  буфер+=з; прошлый=т;
+  if(!вПоле) e.preventDefault();
+},true);
+
+/* что отсканировали: книгу или читателя */
+function разобрать(сырое){
+  const т=String(сырое||'').replace(/[\u0000-\u001f\u007f]/g,'').trim();
+  let м=т.match(/\/book\/([^/?#\s]+)/i);
+  if(м){ let к=м[1]; try{ к=decodeURIComponent(к); }catch(_){} return {книга:к}; }
+  if(/\/b\/[^/?#\s]+/.test(т)) return {читатель:т};
+  // билет из кабинета: «…/билет/12.abcdef0123456789». Кириллицу сканер может исказить — узнаём по самому токену
+  м=т.match(/\/([^/]*)\/(\d+\.[0-9a-f]{16})\/?$/i);
+  if(м) return {читатель:location.origin+'/biblio/билет/'+м[2]};
+  if(/^\d{12,13}$/.test(т)) return {издательство:т};               // EAN/ISBN с обложки, а не наша наклейка
+  if(/^[0-9A-Fa-f:,.\-\s]{6,40}$/.test(т)&&/\d{4}/.test(т)) return {читатель:т};   // карта-пропуск со считывателя
+  return {книга:т};
+}
+
+function сигнал(хорошо){ try{ const а=сигнал.а||(сигнал.а=new (window.AudioContext||window.webkitAudioContext)()); const о=а.createOscillator(), г=а.createGain();
+  о.frequency.value=хорошо?1250:330; г.gain.setValueAtTime(.12,а.currentTime); г.gain.exponentialRampToValueAtTime(.0001,а.currentTime+.18);
+  о.connect(г); г.connect(а.destination); о.start(); о.stop(а.currentTime+.2); }catch(_){} }
+
+async function скан(сырое){
+  тронули();
+  if(ключЖдёт) return проверитьКлюч(сырое);
+  сигнал(true);
+  if(String(сырое).trim().toUpperCase()===служебный) return открытьНастройки();
+  const р=разобрать(сырое);
+  if(р.издательство&&режим==='библиотекарь') return новаяКнига(р.издательство);
+  if(р.издательство){ сигнал(false); книга=null;
+    return экран('ошибка',{строки:['Это штрихкод издательства'],тело:'<p class="пояс">Мне нужна наклейка УчХаба с QR-кодом. Обычно она на обороте обложки или на первой странице.</p>'+
+      '<p class="пояс">Наклейки нет? '+(режим==='сам'?'Отдайте книгу библиотекарю, он всё сделает.':'Введите код книги вручную на главном экране.')+'</p>'+кнопки(кнопка('сброс','Понятно'))},15000); }
+  if(!р.книга&&!р.читатель) return;
+  if(р.читатель) return опознать(р.читатель);
+  return найтиКнигу(р.книга);
+}
+
+/* ── ключ библиотекаря: в самообслуживании спорное действие подтверждает сотрудник бейджем или служебным кодом ── */
+const ОТМЕНА_МИН=5;
+let продлениеЖдёт=false, продлениеСвоё=false;
+let ключЖдёт=null, ключКто='', лимит=+помню.читать('лимит',0)||0, пин=помню.читать('пин','');
+const СОЙКА_КЛЮЧ='<svg class="сойка-ключ" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" role="img" aria-label="Сойка"><g><path fill="#17233D" d="M310 512 81 735 156 745 345 603Z"/><path fill="#344362" d="M327 532 137 716 195 710 371 578Z"/><path fill="#D95B43" d="M245 410C204 307 277 220 373 204c60-81 168-102 241-44 52 42 57 114 17 164-29 38-69 52-76 85 8 88-24 181-97 213-95 42-176-44-213-212Z"/><path fill="#F5865D" d="M265 400C242 322 301 240 388 220c40-57 116-93 180-52 54 34 55 101 21 137-32 36-79 31-94 65 19 71-16 162-74 190-64 31-136-39-156-160Z"/><path fill="#FEC9A6" d="M491 299c25 2 49-12 69-29 14 38-11 59-25 82-16 29-9 64-13 98-8 76-58 119-104 123 41-57 44-111 15-153-10-38 7-94 58-121Z"/><path fill="#FFE6C9" d="M493 321c24 0 51-15 67-28-9 42-43 51-50 88l-17-14-23 31 3-42-26 11 19-38Z"/><path fill="#D75C43" d="M362 203 291 158 369 159 311 111 415 142 389 87 486 134 501 96 580 160Z"/><path fill="#FCA17A" d="M340 170 421 180 373 136 480 171 455 121 550 162 581 187 516 177 449 196Z"/><path fill="#FFE0B6" d="M395 143c58 8 100 26 129 68-33-13-59-23-84-23l24 24-50-10 11 27-50-20 19-23-35-16Z"/><path fill="#17233D" d="M454 172c25 6 53 25 67 48l-30-17Zm51-17c22 10 45 32 53 52l-25-19Z"/><path fill="#17233D" d="M418 268c38-19 71-17 95 6-23 26-63 35-100 17l-26-16Z"/><circle cx="519" cy="230" r="42" fill="#F9E3D1"/><circle cx="522" cy="229" r="29" fill="#263C68"/><circle cx="526" cy="228" r="18" fill="#10182E"/><circle cx="534" cy="216" r="10" fill="white"/><path fill="#18223E" d="M557 245c22-22 45-17 74-8l78 30-88 12-64-9Z"/><path fill="#415173" d="M565 246c39-13 76 1 126 18l-71 1Z"/><path fill="#17233D" d="M563 277c33 0 54 14 76 34-30-4-64-12-76-34Z"/><path fill="#F88772" d="M575 281c23 2 35 9 47 17l-40-10Z"/><path fill="#B94C3D" d="M260 344c-46 23-102 124-111 225l103-30-41 61 91-62 78-75c31-54-21-130-120-119Z"/><path fill="#E96E4D" d="M268 340c-53 28-89 94-110 162l94-44-44 77 104-67 58-42c-13-66-50-89-102-86Z"/><path fill="#192640" d="M185 496c52-31 106-49 177-83l8 44-72 73-146 74 47-61-54 19Z"/><path fill="#FFFFFF" d="M183 509 339 435 324 458 190 546Zm-11 56 127-67-22 25-132 70Z"/><g transform="rotate(-28 290 469)"><rect x="214" y="441" width="170" height="55" rx="22" fill="#0879DB"/><rect x="214" y="442" width="170" height="22" rx="10" fill="#42AEFF"/><path d="M245 442v54m34-54v54m34-54v54m34-54v54" stroke="#123563" stroke-width="13" opacity=".92"/></g><path fill="#A65C5D" d="M378 586 397 658 378 678 415 679 431 657 415 584Zm69 0 32 65-6 20 35 7 9-19-34-90Z"/><path fill="#24304A" d="M389 660c-26-8-44 4-48 18 21-9 32-5 42 4l21 0 16-14c-4-8-18-14-31-8Zm94-7c-19-3-27 11-28 23 14-9 23-7 35 1l26 4 18-7c-12-16-34-20-51-21Z"/></g><g id="key"><path d="M600 466 440 682l33 28 39-52 31 20 19-26-30-23 23-30 30 21 17-26-29-22 67-88Z" fill="#CF8D20"/><path d="M602 470 453 682l17 14 39-52 34 24 10-15-31-23 34-46 32 24 9-13-30-23 69-95Z" fill="#FFD56A"/><circle cx="632" cy="432" r="99" fill="#CF8D20"/><circle cx="632" cy="432" r="87" fill="#FFD56A"/><circle cx="632" cy="432" r="63" fill="#0B1935"/><circle cx="632" cy="419" r="19" fill="#45B4FF"/><path d="M623 430 614 465h36l-9-35Z" fill="#45B4FF"/></g></svg>';
+const СОЙКА_ЩИТ='<svg class="сойка-ключ мал" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" role="img" aria-label="Сойка"><g><path fill="#17233D" d="M310 512 81 735 156 745 345 603Z"/><path fill="#344362" d="M327 532 137 716 195 710 371 578Z"/><path fill="#D95B43" d="M245 410C204 307 277 220 373 204c60-81 168-102 241-44 52 42 57 114 17 164-29 38-69 52-76 85 8 88-24 181-97 213-95 42-176-44-213-212Z"/><path fill="#F5865D" d="M265 400C242 322 301 240 388 220c40-57 116-93 180-52 54 34 55 101 21 137-32 36-79 31-94 65 19 71-16 162-74 190-64 31-136-39-156-160Z"/><path fill="#FEC9A6" d="M491 299c25 2 49-12 69-29 14 38-11 59-25 82-16 29-9 64-13 98-8 76-58 119-104 123 41-57 44-111 15-153-10-38 7-94 58-121Z"/><path fill="#FFE6C9" d="M493 321c24 0 51-15 67-28-9 42-43 51-50 88l-17-14-23 31 3-42-26 11 19-38Z"/><path fill="#D75C43" d="M362 203 291 158 369 159 311 111 415 142 389 87 486 134 501 96 580 160Z"/><path fill="#FCA17A" d="M340 170 421 180 373 136 480 171 455 121 550 162 581 187 516 177 449 196Z"/><path fill="#FFE0B6" d="M395 143c58 8 100 26 129 68-33-13-59-23-84-23l24 24-50-10 11 27-50-20 19-23-35-16Z"/><path fill="#17233D" d="M454 172c25 6 53 25 67 48l-30-17Zm51-17c22 10 45 32 53 52l-25-19Z"/><path fill="#17233D" d="M418 268c38-19 71-17 95 6-23 26-63 35-100 17l-26-16Z"/><circle cx="519" cy="230" r="42" fill="#F9E3D1"/><circle cx="522" cy="229" r="29" fill="#263C68"/><circle cx="526" cy="228" r="18" fill="#10182E"/><circle cx="534" cy="216" r="10" fill="white"/><path fill="#18223E" d="M557 245c22-22 45-17 74-8l78 30-88 12-64-9Z"/><path fill="#415173" d="M565 246c39-13 76 1 126 18l-71 1Z"/><path fill="#17233D" d="M563 277c33 0 54 14 76 34-30-4-64-12-76-34Z"/><path fill="#F88772" d="M575 281c23 2 35 9 47 17l-40-10Z"/><path fill="#B94C3D" d="M260 344c-46 23-102 124-111 225l103-30-41 61 91-62 78-75c31-54-21-130-120-119Z"/><path fill="#E96E4D" d="M268 340c-53 28-89 94-110 162l94-44-44 77 104-67 58-42c-13-66-50-89-102-86Z"/><path fill="#192640" d="M185 496c52-31 106-49 177-83l8 44-72 73-146 74 47-61-54 19Z"/><path fill="#FFFFFF" d="M183 509 339 435 324 458 190 546Zm-11 56 127-67-22 25-132 70Z"/><g transform="rotate(-28 290 469)"><rect x="214" y="441" width="170" height="55" rx="22" fill="#0879DB"/><rect x="214" y="442" width="170" height="22" rx="10" fill="#42AEFF"/><path d="M245 442v54m34-54v54m34-54v54m34-54v54" stroke="#123563" stroke-width="13" opacity=".92"/></g><path fill="#A65C5D" d="M378 586 397 658 378 678 415 679 431 657 415 584Zm69 0 32 65-6 20 35 7 9-19-34-90Z"/><path fill="#24304A" d="M389 660c-26-8-44 4-48 18 21-9 32-5 42 4l21 0 16-14c-4-8-18-14-31-8Zm94-7c-19-3-27 11-28 23 14-9 23-7 35 1l26 4 18-7c-12-16-34-20-51-21Z"/></g><g id="shield"><path d="M550 431 724 482v105c0 74-62 134-174 177C438 721 376 661 376 587V482Z" fill="#0D234A"/><path d="M550 450 706 498v89c0 63-60 120-156 159-96-39-156-96-156-159v-89Z" fill="#168EF1"/><path d="M550 470 685 512v75c0 57-53 105-135 141-82-36-135-84-135-141v-75Z" fill="#123561"/><path d="M550 470 685 512v75c0 57-53 105-135 141" fill="#0B1935"/><path d="m480 590 51 49 91-103" fill="none" stroke="white" stroke-width="25" stroke-linecap="round" stroke-linejoin="round"/></g><g fill="#F7B38D" stroke="#9C5145" stroke-width="2"><path d="M425 473c8-23 18-29 34-21 11 6 15 13 16 23l-6 16-13-14-10 13-13-13-8 10Z"/><path d="M587 472c9-23 21-28 36-20 10 6 13 13 14 23l-7 16-13-14-10 13-13-13-7 10Z"/></g></svg>';
+const ИК_КЛЮЧ='<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="14" cy="20" r="7" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M21 20h14M30 20v5M34 20v4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+// опасно=true: после бейджа ещё PIN (если задан в настройках). Одно подтверждение — одно действие.
+function нуженКлюч(зачем,подробно,сделать,опасно){
+  ключЖдёт={сделать,опасно:!!опасно}; сигнал(false);
+  экран('ключ',{метка:['ждёт','Нужен библиотекарь'],строки:['Позовите','библиотекаря'],
+    тело:'<div class="ключ-ряд">'+СОЙКА_КЛЮЧ+'<div><p class="пояс акцент">'+зачем+'</p>'+(подробно?'<p class="пояс">'+подробно+'</p>':'')+
+      '<p class="пояс">Библиотекарь подтвердит: отсканирует свой бейдж или служебный код.</p></div></div>'+кнопки(кнопка('тел','Нет бейджа? С телефона'),кнопка('сотр','Логин и пароль'),кнопка('ключ-нет','Отмена'))});
+}
+async function проверитьКлюч(сырое){
+  if(String(сырое).trim().toUpperCase()===служебный) return подтвердить('служебный код');
+  const рк=разобрать(сырое);
+  if(рк.книга||рк.издательство){ ключЖдёт=null; книга=null; читатель=null; продлениеЖдёт=false; return скан(сырое); }
+  const р=разобрать(сырое);
+  if(р.читатель&&/\/b\//.test(р.читатель)){
+    try{ const ч=await запрос('api/опознать',{код:р.читатель}); if(ПЕРСОНАЛ.includes(ч.роль)) return подтвердить(ч.имя||'сотрудник'); }catch(_){}
+  }
+  сигнал(false);
+  const п=карта.querySelector('.ключ-ряд .пояс:last-child'); if(п){ п.textContent='Это не бейдж сотрудника. Нужен бейдж библиотекаря или служебный код.'; п.classList.add('акцент'); }
+}
+// запасной ключ без сканера: логин и пароль сотрудника. Сессию стойки не меняет.
+function сотрудникЭкран(ошибка,сКодом){
+  if(!ключЖдёт) ключЖдёт={сделать:открытьНастройки};
+  const былЛогин=ошибка?(($('#с-логин')||{}).value||''):'';
+  экран('ключ',{метка:['ждёт','Сотрудник'],строки:['Вход сотрудника'],
+    тело:'<div class="сотр склав">'+СОЙКА_КЛЮЧ+'<div class="поля"><label>Логин<input id="с-логин" inputmode="none" autocomplete="off" autocapitalize="none" spellcheck="false"></label>'+
+      '<label>Пароль<input id="с-пароль" type="password" inputmode="none" autocomplete="off"></label>'+
+      (сКодом?'<label>Код<input id="с-код" inputmode="none" autocomplete="off"></label>':'')+'</div>'+
+      '<div class="клава" id="клава"></div>'+
+      (ошибка?'<p class="пояс акцент">'+э(ошибка)+'</p>':'<p class="пояс подсказ">Если сканер не работает. Вход на стойке от этого не меняется.</p>')+'</div>'+
+      кнопки(кнопка('сотр-да','Подтвердить','главная'),кнопка('тел','С телефона'),кнопка('ключ-нет','Отмена'))});
+  if(былЛогин) $('#с-логин').value=былЛогин;
+  клав.готово=сотрудникПроверить; if(!ошибка) клав.ру=false; клав.поле=сКодом?'с-код':(былЛогин?'с-пароль':'с-логин'); рисоватьКлаву();
+}
+/* своя экранная клавиатура: в киоске экранная клавиатура Windows сама не появляется */
+const клав={ру:false,шифт:false,поле:'с-логин',готово:()=>сотрудникПроверить()};
+const КЛАВ_EN=['1234567890','qwertyuiop','asdfghjkl','zxcvbnm'], КЛАВ_RU=['1234567890','йцукенгшщзхъ','фывапролджэ','ячсмитьбюё'];
+function рисоватьКлаву(){
+  const к=$('#клава')||(клавНиз&&!клавНиз.hidden?клавНиз.firstChild:null); if(!к) return;
+  const р=клав.ру?КЛАВ_RU:КЛАВ_EN, б=(т,кл,класс)=>'<button type="button" data-кл="'+э(кл)+'"'+(класс?' class="'+класс+'"':'')+'>'+э(т)+'</button>';
+  const буквы=с=>[...с].map(ч=>{ const в=клав.шифт?ч.toUpperCase():ч; return б(в,в); }).join('');
+  к.innerHTML='<div>'+буквы(р[0])+'</div><div>'+буквы(р[1])+'</div><div>'+буквы(р[2])+'</div>'+
+    '<div>'+б('⇧','шифт','шир'+(клав.шифт?' горит':''))+буквы(р[3])+б('⌫','стереть','шир')+'</div>'+
+    '<div>'+б(клав.ру?'EN':'РУС','язык','шир')+б('.','.')+б('_','_')+б('-','-')+б('@','@')+б('пробел',' ','прб')+б('Далее','далее','шир')+'</div>';
+  document.querySelectorAll('.склав input').forEach(и=>и.classList.toggle('тут',и.id===клав.поле));
+  const и=$('#'+клав.поле); if(и) и.focus({preventScroll:true});
+}
+function клавиша(кл){
+  тронули();
+  const и=$('#'+клав.поле)||$('#с-логин'); if(!и) return;
+  const вФорме=!!и.closest('.склав');
+  if(кл==='шифт'){ клав.шифт=!клав.шифт; return рисоватьКлаву(); }
+  if(кл==='язык'){ клав.ру=!клав.ру; return рисоватьКлаву(); }
+  if(кл==='стереть'){ и.value=и.value.slice(0,-1); и.dispatchEvent(new Event('input',{bubbles:true})); return; }
+  if(кл==='далее'){
+    if(!вФорме){ скрытьКлавуНиз(); return и.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true})); }
+    const все=[...document.querySelectorAll('.склав input')], i=все.indexOf(и);
+    if(i<все.length-1&&!все[i+1].value){ клав.поле=все[i+1].id; return рисоватьКлаву(); } return клав.готово(); }
+  if(и.value.length<120){ и.value+=кл; и.dispatchEvent(new Event('input',{bubbles:true})); }
+  if(клав.шифт){ клав.шифт=false; рисоватьКлаву(); }
+}
+карта.addEventListener('pointerdown',e=>{ if(e.target.closest&&e.target.closest('.клава')) e.preventDefault(); });   // не уводить курсор из поля
+карта.addEventListener('focusin',e=>{ if(/^с-/.test(e.target.id)&&клав.поле!==e.target.id){ клав.поле=e.target.id; рисоватьКлаву(); } });
+// поля вне форм (код книги, поиск читателя): клавиатура выезжает снизу
+let клавНиз=null;
+function показатьКлавуНиз(поле){
+  if(!клавНиз){ клавНиз=document.createElement('div'); клавНиз.id='клава-низ'; клавНиз.innerHTML='<div class="клава"></div>'; document.body.append(клавНиз);
+    клавНиз.addEventListener('pointerdown',e=>e.preventDefault());
+    клавНиз.addEventListener('click',e=>{ const б=e.target.closest('[data-кл]'); if(б) клавиша(б.dataset.кл); }); }
+  if(клав.поле!==поле.id) клав.ру=true;                 // фамилии и коды УЧ — по-русски
+  клав.поле=поле.id; клавНиз.hidden=false; рисоватьКлаву();
+  карта.parentNode.style.paddingBottom=клавНиз.offsetHeight+'px'; уместить();
+}
+function скрытьКлавуНиз(){ if(клавНиз&&!клавНиз.hidden){ клавНиз.hidden=true; карта.parentNode.style.paddingBottom=''; уместить(); } }
+function вручнуюЭкран(){
+  экран('',{метка:['выдача','Вручную'],строки:['Код книги или фамилия'],
+    тело:'<label class="руками"><input id="руками" placeholder="например УЧ-000123 или Иванов" autocomplete="off" inputmode="none">'+кнопка('руками','Искать')+'</label>'+кнопки(отмена())});
+  const и=$('#руками'); if(и) и.focus();
+}
+карта.addEventListener('focusin',e=>{ const и=e.target; if(и.tagName!=='INPUT'||!и.id||и.closest('.склав')) return;
+  if(и.id==='руками'&&карта.classList.contains('покой')) return setTimeout(вручнуюЭкран,0);   // на главном мало места: отдельный экран ввода
+  показатьКлавуНиз(и); });
+карта.addEventListener('focusout',e=>{ setTimeout(()=>{ const а=document.activeElement; if(!(а&&а.tagName==='INPUT'&&карта.contains(а)&&!а.closest('.склав'))) скрытьКлавуНиз(); },50); });
+// ключ с телефона: QR на стойке, сотрудник, уже вошедший на телефоне, нажимает «Подтверждаю»
+let телКлючИд='';
+async function телКлючЭкран(){
+  if(!ключЖдёт) ключЖдёт={сделать:открытьНастройки};
+  const мой=ключЖдёт;
+  экран('ключ',{метка:['ждёт','Сотрудник'],строки:['Подтвердите с телефона'],
+    тело:'<div class="ключ-ряд тел-ключ"><div class="q" id="к-q"><span class="пояс">Готовлю QR…</span></div>'+
+      '<ol><li>Откройте камеру на телефоне, где вы вошли на uchhab.ru.</li><li>Наведите на QR и откройте ссылку.</li><li>Нажмите «Подтверждаю».</li></ol></div>'+
+      кнопки(кнопка('сотр','Логин и пароль'),кнопка('ключ-нет','Отмена'))});
+  let j; try{ j=await запрос('api/стойка/ключ/новый',{}); }
+  catch(e){ const q=$('#к-q'); if(q) q.innerHTML='<span class="пояс акцент">'+(e instanceof НетСвязи?'Нет связи с сервером. Без связи — только бейдж или служебный код.':э(e.message))+'</span>'; return; }
+  if(ключЖдёт!==мой||!$('#к-q')) return;
+  телКлючИд=j.id;
+  const адрес=new URL('стойка/впустить?к='+encodeURIComponent(j.ключ),document.baseURI).href;
+  try{ await qrБиблиотека(); const q=qrcode(0,'M'); q.addData(адрес); q.make(); $('#к-q').innerHTML=q.createSvgTag({cellSize:4,margin:2,scalable:true}); }
+  catch(_){ $('#к-q').innerHTML='<code style="word-break:break-all">'+э(адрес)+'</code>'; }
+  const ид=j.id;
+  while(телКлючИд===ид&&ключЖдёт===мой&&$('#к-q')){
+    let о; try{ о=await запрос('api/стойка/ключ/жду?id='+encodeURIComponent(ид)); }
+    catch(e){ if(телКлючИд!==ид||ключЖдёт!==мой) return; if(e.код===410) return телКлючЭкран(); await new Promise(д=>setTimeout(д,5000)); continue; }
+    if(о&&о.ок){ if(телКлючИд!==ид||ключЖдёт!==мой) return; телКлючИд=''; мой.пинОк=true; тронули(); return подтвердить(о.имя||'сотрудник'); }
+  }
+}
+async function сотрудникПроверить(){
+  const л=($('#с-логин')||{}).value||'', п=($('#с-пароль')||{}).value||'', к=($('#с-код')||{}).value||'';
+  if(!л.trim()||!п) return;
+  try{
+    const о=await запрос('api/стойка/сотрудник',{логин:л.trim(),пароль:п,код:к.trim()});
+    if(ключЖдёт) ключЖдёт.пинОк=true;                // пароль надёжнее PIN — второй раз не спрашиваем
+    подтвердить(о.имя||л.trim());
+  }catch(e){
+    сигнал(false);
+    const т=e instanceof НетСвязи?'Нет связи с сервером. Без связи — только бейдж или служебный код.':e.message;
+    сотрудникЭкран(т,/аутентификатор/.test(т)||!!$('#с-код'));
+  }
+}
+function подтвердить(кто){
+  if(ключЖдёт&&ключЖдёт.опасно&&пин&&!ключЖдёт.пинОк){ ключЖдёт.кто=кто; ключЖдёт.набрано=''; ключЖдёт.попыток=0; сигнал(true); return пинЭкран(''); }
+  const ф=ключЖдёт&&ключЖдёт.сделать; ключЖдёт=null; ключКто=кто; сигнал(true); if(ф) ф(); }
+function пинЭкран(подсказка){
+  const н=ключЖдёт.набрано.length;
+  экран('ключ',{метка:['ждёт','Нужен PIN'],строки:[э(ключЖдёт.кто)+',','введите PIN'],
+    тело:СОЙКА_ЩИТ+'<div class="пин-точки" aria-label="Набрано цифр: '+н+'">'+'••••••'.slice(0,Math.max(4,н)).split('').map((т,i)=>'<i class="'+(i<н?'да':'')+'"></i>').join('')+'</div>'+
+      (подсказка?'<p class="пояс акцент">'+подсказка+'</p>':'')+
+      '<div class="пин-кнопки">'+[1,2,3,4,5,6,7,8,9,'⌫',0,'OK'].map(ц=>'<button type="button" class="кн" data-дело="пин" data-ц="'+ц+'">'+ц+'</button>').join('')+'</div>'+кнопки(кнопка('ключ-нет','Отмена'))});
+}
+function пинЦифра(ц){
+  const к=ключЖдёт; if(!к) return;
+  if(ц==='⌫') к.набрано=к.набрано.slice(0,-1);
+  else if(ц!=='OK'){ if(к.набрано.length<6) к.набрано+=ц; }
+  if(ц==='OK'||к.набрано.length===6){
+    if(пинХеш(к.набрано)===пин){ к.пинОк=true; return подтвердить(к.кто); }
+    к.набрано=''; к.попыток++; сигнал(false);
+    if(к.попыток>=3){ ключЖдёт=null; return экран('ошибка',{строки:['PIN не подошёл'],тело:'<p class="пояс">Три неверных попытки. Начните заново.</p>'},5000); }
+    return пинЭкран('Неверный PIN. Осталось попыток: '+(3-к.попыток));
+  }
+  пинЭкран('');
+}
+
+/* ── читатель ── */
+const днём=()=>{ const д=new Date(); return д.getFullYear()+'-'+String(д.getMonth()+1).padStart(2,'0')+'-'+String(д.getDate()).padStart(2,'0'); };
+const просрочено=список=>(список||[]).filter(в=>в.срок&&String(в.срок).slice(0,10)<днём()).length;
+async function опознать(сырое){
+  экран('ждём',{строки:['Проверяю билет…']});
+  try{
+    const ч=await запрос('api/опознать',{код:сырое});
+    if(продлениеЖдёт&&книга){ продлениеЖдёт=false;
+      const в=книга.выдача||{}, своя=в.user_id?ч.id===в.user_id:!!(в.читатель&&в.читатель===ч.имя);
+      if(!своя){ сигнал(false); книга=null; return экран('ошибка',{строки:['Это не ваша книга'],тело:'<p class="пояс">Продлить книгу может только тот, кто её брал. Сдать её можно и без билета.</p>'+кнопки(кнопка('сброс','Понятно'))},8000); }
+      продлениеСвоё=true; return начатьПродление(); }
+    if(!книга&&ПЕРСОНАЛ.includes(ч.роль)&&/\/b\//.test(сырое)){ читатель=null; return открытьНастройки(); }   // бейдж сотрудника без книги на экране — настройки
+    читатель={id:ч.id||0,имя:ч.имя||'',группа:ч.группа||'',роль:ч.роль||'',сырой:сырое,по:ч.по||'',новый:true};
+    if(ч.id) запрос('api/читатель?id='+ч.id).then(к=>{ if(читатель&&читатель.id===ч.id){ читатель.наРуках=к.на_руках||[]; читатель.просрочено=просрочено(читатель.наРуках); читатель.отложено=(к.брони||[]).filter(б=>б.на_полке); дальше(); } }).catch(()=>{});
+  }catch(e){
+    if(продлениеЖдёт){ продлениеЖдёт=false; сигнал(false); книга=null; return экран('ошибка',{строки:[e instanceof НетСвязи?'Без связи продлить нельзя':'Билет не подошёл'],тело:'<p class="пояс">'+(e instanceof НетСвязи?'Срок хранится на сервере. Попробуйте позже или сдайте книгу.':э(e.message))+'</p>'+кнопки(кнопка('сброс','Понятно'))},8000); }
+    if(e instanceof НетСвязи) читатель={id:0,имя:'',сырой:сырое,офлайн:true,новый:true};
+    else{ сигнал(false); return экран('ошибка',{строки:['Билет не подошёл'],тело:'<p class="пояс">'+э(e.message)+'</p>'},4000); }
+  }
+  дальше();
+}
+
+/* ── книга ── */
+async function найтиКнигу(код){
+  if(!код) return;
+  экран('ждём',{строки:['Ищу книгу…']});
+  try{
+    книга=await запрос('api/книга/'+encodeURIComponent(код));
+    if(книга.статус==='на полке'){                     // отложена ли для кого-то — как на пульте
+      const все=await запрос('api/броней').catch(()=>[]);
+      книга.броня=(Array.isArray(все)?все:[]).find(б=>б.код===книга.код)||null;
+    }
+  }
+  catch(e){
+    if(e instanceof НетСвязи){ книга={код:код,офлайн:true}; return дальше(); }
+    книга=null; сигнал(false);
+    const чужая=e.код===404;
+    if(чужая&&режим==='библиотекарь'&&/[а-яё]/i.test(код)&&!/\d{3}/.test(код)) return найтиЧитателяЭкран(код);   // в поле вписали фамилию
+    return экран('ошибка',{строки:[чужая?'Этого кода нет в библиотеке':'Не получилось'],
+      тело:'<p class="пояс">'+(чужая?(режим==='сам'?'Если это наша книга, отдайте её библиотекарю.':'Код «'+э(код.slice(0,60))+'». Проверьте код или заведите книгу на сайте.'):э(e.message))+'</p>'+кнопки(кнопка('сброс','Понятно'))},10000);
+  }
+  дальше();
+}
+
+/* ── сцена по центру: метка действия, вопрос, путь «откуда → куда», кнопки ── */
+const ОБЛОЖКИ=[['#2F5BFF','#F6F5F1'],['#ECE9E2','#101315'],['#3A4A6B','#ECE9E2'],['#6E8BFF','#0E1113'],['#2B2F33','#ECE9E2'],['#8C9BBF','#0E1113']];
+const обложка=т=>{ let h=0; for(const c of String(т)) h=(h*31+c.charCodeAt(0))>>>0; return ОБЛОЖКИ[h%ОБЛОЖКИ.length]; };
+// книга — как настоящая: корешок слева, название крупно, автор внизу
+function книгаПлитка(о){
+  const [фон,текст]=обложка(о.назв+о.код);
+  return '<figure class="том" style="--ф:'+фон+';--т:'+текст+'"><div class="обл"><span class="назв">'+о.назв+'</span><span class="авт">'+(о.авт||'')+'</span></div>'+
+    '<figcaption>'+(о.подпись||'')+'</figcaption></figure>';
+}
+function инициалы(имя){ return String(имя||'?').split(/\s+/).filter(Boolean).slice(0,2).map(с=>с[0]).join('').toUpperCase(); }
+function читательПлитка(){
+  if(!читатель) return '<figure class="кто пусто"><div class="лицо">?</div><b>Читатель</b><span>отсканируйте билет или бейдж</span></figure>';
+  if(читатель.офлайн) return '<figure class="кто'+(читатель.новый?' новый':'')+'"><div class="лицо">✓</div><b>Билет принят</b><span>проверю, когда будет связь</span></figure>';
+  const сколько=читатель.наРуках?читатель.наРуках.length:(читатель.наРукахЧисло||0);
+  const на=режим==='библиотекарь'&&сколько?'на руках '+склон(сколько,'книга','книги','книг'):'';
+  const долг=режим==='библиотекарь'&&читатель.просрочено?'<span class="долг">просрочено: '+склон(читатель.просрочено,'книга','книги','книг')+'</span>':'';
+  return '<figure class="кто'+(читатель.новый?' новый':'')+'"><div class="лицо">'+э(инициалы(читатель.имя))+'</div><b>'+э(читатель.имя)+'</b><span>'+
+    [э(читатель.группа||''),на].filter(Boolean).join(' · ')+'</span>'+долг+'</figure>';
+}
+function библиотекаПлитка(подпись){
+  return '<figure class="кто полка"><div class="лицо"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M9 10v7a7 7 0 0 0 14 0v-7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></div><b>Библиотека</b><span>'+(подпись||'на полку')+'</span></figure>';
+}
+const путь=(откуда,куда,вид)=>'<div class="путь '+(вид||'')+'">'+откуда+'<div class="стрелка" aria-hidden="true"><i></i></div>'+куда+'</div>';
+function книгаСейчас(подпись){ return книгаПлитка({код:книга.код,назв:книга.офлайн?'Книга '+э(книга.код):э(книга.название),авт:книга.офлайн?'':э(книга.автор||''),подпись}); }
+function выборДней(){
+  if(режим!=='библиотекарь') return '<p class="пояс">Вернуть до '+срокПосле(дней)+'</p>';
+  return '<div class="дни" role="group" aria-label="Срок">'+[7,14,30].map(д=>'<button class="кн" type="button" data-дней="'+д+'" aria-pressed="'+(д===дней)+'">'+д+' дней</button>').join('')+'</div>'+
+    '<p class="пояс">Вернуть до '+срокПосле(дней)+'</p>';
+}
+const СТРЕЛКА='<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M2 9h13M10 4l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
+const кнопка=(дело,текст,класс)=>'<button class="кн '+(класс||'')+'" type="button" data-дело="'+дело+'">'+текст+(/главная/.test(класс||'')?СТРЕЛКА:'')+'</button>';
+const отмена=()=>кнопка('сброс','Отмена');
+const кнопки=(...к)=>'<div class="кнопки">'+к.join('')+'</div>';
+
+const поБрони=()=>{ const б=книга&&книга.броня; if(!б||!читатель) return false;
+  return б.user_id&&читатель.id?б.user_id===читатель.id:!!читатель.имя&&б.читатель===читатель.имя; };
+// читатель из подсказки, брони или только что заведённый: сразу узнаём, что у него на руках
+// у библиотекаря после билета: что на руках, сроки и продление без самой книги
+function карточкаЧитателя(){
+  if(режим!=='библиотекарь'||!читатель||!читатель.наРуках||!читатель.наРуках.length) return '';
+  return '<ul class="на-руках">'+читатель.наРуках.map(в=>{ const выш=в.срок&&String(в.срок).slice(0,10)<днём();
+    return '<li'+(выш?' class="долг"':'')+'><span>«'+э(в.название||в.код)+'»</span><small>'+(в.срок?(выш?'срок вышел ':'до ')+дата(в.срок):'')+'</small>'+
+      '<button type="button" class="кн мал" data-дело="продлить-код" data-код="'+э(в.код)+'">+'+срокОбычный+' дн.</button></li>'; }).join('')+'</ul>';
+}
+async function продлитьИзКарточки(код,б){
+  if(б) б.disabled=true;
+  try{ const о=await запрос('api/продлить',{коды:[код],дней:срокОбычный}); сигнал(true);
+    const в=(читатель&&читатель.наРуках||[]).find(х=>х.код===код); if(в) в.срок=о.срок;
+    if(читатель) читатель.просрочено=просрочено(читатель.наРуках);
+    записать({тип:'продлить',код:код,название:в&&в.название||'',читатель:{имя:читатель&&читатель.имя||''},ид:Date.now()+'-'+Math.random().toString(36).slice(2,7)},'готово'); рисовать();
+  }catch(e){ сигнал(false); if(б) б.disabled=false; const м=карта.querySelector('.на-руках'); if(м) м.insertAdjacentHTML('beforebegin','<p class="пояс акцент">'+(e instanceof НетСвязи?'Без связи продлить нельзя.':э(e.message))+'</p>'); }
+}
+function начатьПродление(){
+    if(режим==='сам'&&!продлениеСвоё){ продлениеЖдёт=true; сигнал(true);
+      return экран('',{метка:['выдача','Продление'],строки:['Отсканируйте свой билет'],тело:путь(книгаСейчас(),читательПлитка(),'выдача')+
+        '<p class="пояс">Продлить книгу может только тот, кто её брал.</p>'+кнопки(кнопка('продлить-нет','Назад'))}); }
+    продлениеСвоё=false;
+    const ср=(книга&&книга.выдача||{}).срок;
+    if(режим==='сам'&&ср&&String(ср).slice(0,10)<днём()) return нуженКлюч('Срок этой книги уже вышел.','Продлить просроченную книгу может только библиотекарь. Или сдайте её: поднесите книгу к сканеру.',()=>{ продление=true; дней=срокОбычный; дальше(); });
+  продление=true; дней=срокОбычный; дальше();
+}
+/* ── новая книга в фонд: по ISBN с обложки или вручную; наклейки печатаются на сайте ── */
+let нк=null;
+async function новаяКнига(isbn){
+  if(режим!=='библиотекарь') return;
+  книга=null; читатель=null; продление=false;
+  экран('ждём',{строки:[isbn?'Ищу книгу по ISBN…':'Новая книга']});
+  let есть={}, карт={};
+  if(isbn){
+    try{ есть=await запрос('api/издание?isbn='+encodeURIComponent(isbn))||{}; }
+    catch(e){ if(e instanceof НетСвязи) return экран('ошибка',{строки:['Без связи книгу не добавить'],тело:'<p class="пояс">Попробуйте, когда связь вернётся.</p>'+кнопки(кнопка('сброс','Понятно'))},8000); }
+    if(!есть.код) try{ карт=await запрос('api/найти',{isbn:isbn})||{}; }catch(_){}
+  }
+  нк={isbn:isbn||'',к_коду:есть.код||'',название:есть.название||карт.название||'',автор:есть.автор||карт.автор||'',экз:1,есть:есть};
+  рисоватьНовуюКнигу();
+}
+function запомнитьНК(){ const н=$('#с-назв'), а=$('#с-авт'); if(н) нк.название=н.value.trim(); if(а) нк.автор=а.value.trim(); }
+function рисоватьНовуюКнигу(ошибка){
+  const е=!!нк.к_коду;
+  экран('',{метка:['выдача','Новая книга'],строки:[е?'Такая книга уже есть':'Новая книга'],
+    тело:'<div class="сотр склав">'+(е?'<p class="пояс">«'+э(нк.название)+'»'+(нк.автор?', '+э(нк.автор.replace(/\.$/,'')):'')+'. Сейчас экземпляров: '+(нк.есть.экз||0)+', на полке: '+(нк.есть.на_полке||0)+'.</p>':
+        '<div class="поля"><label>Название<input id="с-назв" inputmode="none" autocomplete="off" value="'+э(нк.название)+'"></label><label>Автор<input id="с-авт" inputmode="none" autocomplete="off" value="'+э(нк.автор)+'"></label></div>')+
+      '<div class="экз"><span>'+(е?'Добавить экземпляров':'Экземпляров')+'</span><button type="button" class="кн мал" data-дело="нк-минус">−</button><b>'+нк.экз+'</b><button type="button" class="кн мал" data-дело="нк-плюс">+</button></div>'+
+      (е?'':'<div class="клава" id="клава"></div>')+
+      (ошибка?'<p class="пояс акцент">'+э(ошибка)+'</p>':нк.isbn?'<p class="пояс">ISBN '+э(нк.isbn)+(е?'':нк.название?'. Название нашлось по ISBN, проверьте его.':'. По ISBN ничего не нашлось, впишите сами.')+'</p>':'')+'</div>'+
+      кнопки(кнопка('нк-да',е?'Добавить экземпляры':'Добавить в фонд','главная'),е?кнопка('нк-другая','Это другое издание'):'',отмена())});
+  if(!е){ клав.готово=сохранитьКнигу; клав.ру=true; клав.поле=нк.название?'с-авт':'с-назв'; рисоватьКлаву(); }
+}
+async function сохранитьКнигу(){
+  запомнитьНК();
+  if(!нк.к_коду&&!нк.название) return рисоватьНовуюКнигу('Впишите название.');
+  занят();
+  try{
+    const о=await запрос('api/добавить',Object.assign({isbn:нк.isbn,экземпляров:нк.экз},нк.к_коду?{к_коду:нк.к_коду}:{название:нк.название,автор:нк.автор}));
+    const коды=о.коды||[о.код]; сигнал(true);
+    записать({тип:'добавить',код:о.код,название:(о.название||нк.название)+(коды.length>1?' ×'+коды.length:''),ид:Date.now()+'-'+Math.random().toString(36).slice(2,7)},'готово');
+    нк=null;
+    экран('удача',{метка:['выдача','Новая книга'],строки:['Добавлено: '+склон(коды.length,'экземпляр','экземпляра','экземпляров')],
+      тело:'<p class="пояс">«'+э(о.название||'')+'». Коды: '+коды.slice(0,6).map(э).join(', ')+(коды.length>6?' и ещё '+(коды.length-6):'')+'.</p>'+
+        '<p class="пояс">Наклейки с QR напечатайте на сайте: Фонд → Наклейки. Пока наклейки нет, книгу можно выдать по коду вручную.</p>'+кнопки(кнопка('сброс','Готово'))},30000);
+  }catch(e){ сигнал(false); рисоватьНовуюКнигу(e instanceof НетСвязи?'Нет связи. Попробуйте, когда связь вернётся.':e.message); }
+}
+function найтиЧитателяЭкран(т){
+  книга=null; искать.текст=т||''; искать.список=[]; искать.похожие=null;
+  экран('',{метка:['выдача','Читатель'],строки:['Найти читателя'],тело:'<label class="руками"><input id="кому" inputmode="none" placeholder="фамилия или логин" autocomplete="off" value="'+э(искать.текст)+'"></label><ul class="подсказки" id="кому-список"></ul>'+кнопки(отмена())});
+  искатьЧитателя(искать.текст); const и=$('#кому'); if(и){ и.focus(); и.setSelectionRange(и.value.length,и.value.length); }
+}
+function взятьЧитателя(ч){
+  читатель={id:ч.id||0,имя:ч.имя||'',группа:ч.группа||'',наРукахЧисло:ч.на_руках||0,просрочено:ч.просрочено||0,новый:true};
+  искать.текст=''; искать.список=[];
+  if(ч.id) запрос('api/читатель?id='+ч.id).then(к=>{ if(читатель&&читатель.id===ч.id){ читатель.наРуках=к.на_руках||[]; читатель.просрочено=просрочено(читатель.наРуках); дальше(); } }).catch(()=>{});
+  дальше();
+}
+/* ── поиск читателя по фамилии или логину, как в поле «Читатель» на пульте ── */
+const искать={текст:'',список:[],похожие:null,таймер:0,номер:0};
+function разобратьФИО(т){                               // «Иванов Пётр ПК-25» → фамилия, имя, отчество, группа
+  const сл=т.trim().split(/\s+/), гр=сл.filter(с=>/\d/.test(с)).join(' '), имя=сл.filter(с=>!/\d/.test(с));
+  return {фамилия:имя[0]||'',имя:имя[1]||'',отчество:имя.slice(2).join(' '),группа:гр};
+}
+function рисоватьПодсказки(){
+  const м=$('#кому-список'); if(!м) return;
+  const т=искать.текст.trim(), ф=разобратьФИО(т);
+  let h='';
+  if(искать.похожие){
+    h=искать.похожие.map((ч,i)=>'<li><button type="button" data-дело="похож" data-и="'+i+'"><span>'+э(ч.имя)+'</span><small>'+э(ч.id?ч.группа||ч.логин||'':'без билета')+'</small></button></li>').join('')+
+      '<li><button type="button" class="нов" data-дело="завести-всё-равно"><span>Нет, это новый читатель</span><small>завести</small></button></li>';
+    м.innerHTML='<li class="пояс акцент" style="margin:8px 0">Похоже, такой читатель уже есть:</li>'+h; return уместить();
+  }
+  h=искать.список.map((ч,i)=>'<li><button type="button" data-дело="кто" data-и="'+i+'"><span>'+э(ч.имя)+'</span><small'+(ч.просрочено?' class="долг"':'')+'>'+
+    э([ч.группа||ч.логин,ч.просрочено?'просрочено '+ч.просрочено:ч.на_руках?'на руках '+ч.на_руках:''].filter(Boolean).join(' · '))+'</small></button></li>').join('');
+  if(т.length>=2){
+    if(ф.фамилия&&ф.имя) h+='<li><button type="button" class="нов" data-дело="завести"><span>Завести читателя: '+э([ф.фамилия,ф.имя,ф.отчество].join(' ').trim())+'</span><small>'+(ф.группа?э(ф.группа):'добавьте группу')+'</small></button></li>';
+    h+='<li><button type="button" data-дело="наимя"><span>Записать на имя «'+э(т)+'»</span><small>без билета</small></button></li>';
+  }
+  м.innerHTML=h; уместить();
+}
+function искатьЧитателя(т){
+  искать.текст=т; искать.похожие=null; clearTimeout(искать.таймер);
+  if(т.trim().length<2){ искать.список=[]; return рисоватьПодсказки(); }
+  рисоватьПодсказки();
+  const н=++искать.номер;
+  искать.таймер=setTimeout(async()=>{
+    try{ const р=await запрос('api/читатели?q='+encodeURIComponent(т.trim())); if(н!==искать.номер) return; искать.список=Array.isArray(р)?р:[]; рисоватьПодсказки(); }
+    catch(_){}
+  },250);
+}
+async function завестиЧитателя(другой){
+  const ф=разобратьФИО(искать.текст), м=$('#кому-список');
+  if(!ф.группа){ if(м) м.insertAdjacentHTML('afterbegin','<li class="пояс акцент" style="margin:8px 0">Допишите группу, например: Иванов Пётр ПК-25</li>'); return; }
+  try{
+    const о=await запрос('api/читатели/завести',Object.assign({фамилия:ф.фамилия,имя:ф.имя,отчество:ф.отчество,группа:ф.группа},другой?{другой:1}:{}));
+    if(о.похожие){ искать.похожие=о.похожие; return рисоватьПодсказки(); }
+    сигнал(true); взятьЧитателя(о);
+  }catch(e){
+    if(м) м.insertAdjacentHTML('afterbegin','<li class="пояс акцент" style="margin:8px 0">'+(e instanceof НетСвязи?'Без связи завести читателя нельзя.':'Не завёлся: '+э(e.message))+'</li>');
+  }
+}
+async function выдатьПоБрони(){
+  const б=книга&&книга.броня; if(!б) return;
+  if(б.user_id){ try{ const р=await запрос('api/читатели?id='+б.user_id); if(Array.isArray(р)&&р[0]) return взятьЧитателя(р[0]); }catch(_){} }
+  взятьЧитателя({id:б.user_id||0,имя:б.читатель});
+}
+function дальше(){ тронули(); рисовать(); if(читатель) читатель.новый=false; }
+function рисовать(){
+  if(!книга){                                         // пока только читатель
+    if(!читатель) return покой();
+    const отл=режим==='библиотекарь'&&читатель.отложено&&читатель.отложено.length?'<p class="пояс акцент">Отложено для читателя: '+читатель.отложено.map(б=>'«'+э(б.название)+'»').join(', ')+'</p>':'';
+    return экран('',{шаги:шаги('',1,['Билет','Книга','Подтверждение']),метка:['выдача','Выдача'],строки:['Теперь QR книги'],
+      тело:путь(книгаПлитка({код:'',назв:'?',авт:'',подпись:'ждём книгу'}).replace('class="том"','class="том пусто"'),читательПлитка(),'выдача')+отл+карточкаЧитателя()+кнопки(отмена())});
+  }
+  if(книга.офлайн){                                   // без связи не знаем, на руках книга или на полке — спросим
+    const сам=режим==='сам';
+    if(!читатель) return экран('',{метка:['ждёт','Нет связи'],строки:['Сдаёте книгу?'],
+      тело:путь(книгаСейчас('нет связи: название узнаю позже'),библиотекаПлитка(),'возврат')+'<p class="пояс">'+(сам?'Без связи книгу можно только сдать. Взять — с библиотекарем.':'Если выдаёте, отсканируйте билет или бейдж.')+'</p>'+кнопки(кнопка('вернуть','Сдать','главная сдать'),отмена())});
+    return экран('',{метка:['ждёт','Нет связи'],строки:['Берёте или сдаёте?'],
+      тело:путь(книгаСейчас('нет связи: название узнаю позже'),читательПлитка(),'выдача')+(сам?'<p class="пояс">Без связи я не могу проверить бронь и долги, поэтому взять книгу разрешит библиотекарь.</p>':выборДней())+
+        кнопки(сам&&!книга.разрешено?кнопка('офлайн-взять','Взять с библиотекарем','главная выдать'):кнопка('выдать','Взять','главная выдать'),кнопка('вернуть','Сдать','главная сдать'),отмена())});
+  }
+  if(книга.списана) return экран('ошибка',{строки:['Книга списана'],тело:'<div class="одна-книга тряска">'+книгаСейчас()+'</div><p class="пояс">Выдать её нельзя. Отдайте книгу библиотекарю.</p>'},6000);
+  if(книга.статус==='выдана'||книга.статус==='потеряна'){
+    const в=книга.выдача||{};
+    const чья=режим==='библиотекарь'&&в.читатель?'на руках: '+э(в.читатель):'';
+    const подпись=[чья,в.срок?'срок до '+дата(в.срок):'',книга.статус==='потеряна'?'числилась потерянной':''].filter(Boolean).join(' · ');
+    const можноПродлить=книга.статус==='выдана';
+    if(продление&&можноПродлить){                       // новый срок считаем от старого, а если он вышел — от сегодня
+      const от=Math.max(Date.now(),в.срок?new Date(в.срок.slice(0,10)+'T12:00').getTime():0);
+      const до=д=>{ const т=new Date(от+д*864e5); return String(т.getDate()).padStart(2,'0')+'.'+String(т.getMonth()+1).padStart(2,'0')+'.'+т.getFullYear(); };
+      return экран('',{метка:['выдача','Продление'],строки:['Продлить книгу?'],
+        тело:путь(книгаСейчас(в.срок?'сейчас срок до '+дата(в.срок):''),'<figure class="кто"><div class="лицо">'+(режим==='библиотекарь'&&в.читатель?э(инициалы(в.читатель)):'✓')+'</div><b>'+(режим==='библиотекарь'&&в.читатель?э(в.читатель):'Остаётся у вас')+'</b><span>новый срок до '+до(дней)+'</span></figure>','выдача')+
+          (режим==='библиотекарь'?'<div class="дни" role="group" aria-label="На сколько">'+[7,14,30].map(д=>'<button class="кн" type="button" data-дней="'+д+'" aria-pressed="'+(д===дней)+'">+'+д+' дней</button>').join('')+'</div>':'')+
+          '<p class="пояс">Вернуть до '+до(дней)+'</p>'+
+          кнопки(кнопка('продлить-да','Продлить','главная выдать'),кнопка('продлить-нет','Назад'))});
+    }
+    return экран('',{шаги:шаги('возврат',1),метка:['возврат','Возврат'],строки:['Сдать книгу?'],
+      тело:путь(книгаСейчас(подпись),библиотекаПлитка(книга.стоит?э(книга.стоит):'на полку'),'возврат')+
+        кнопки(кнопка('вернуть','Сдать книгу','главная сдать'),можноПродлить?кнопка('продлить','Продлить'):'',отмена())});
+  }
+  // книга на полке: нужна пара с читателем
+  const бр=книга.броня, сам=режим==='сам';
+  if(!читатель){
+    const пробр=бр?(сам?'<p class="пояс акцент">Книга отложена для читателя по брони. Если это вы, отсканируйте билет.</p>'
+                     :'<p class="пояс акцент">Книга отложена для: '+э(бр.читатель)+'</p>'):'';
+    return экран('',{шаги:шаги('выдача',1),метка:['выдача','Выдача'],строки:['Теперь билет или бейдж'],
+      тело:путь(книгаСейчас(бр?'отложена по брони':''),читательПлитка(),'выдача')+пробр+
+      (сам?'':'<label class="руками"><input id="кому" inputmode="none" placeholder="фамилия; новый — «Иванов Пётр ПК-25»" autocomplete="off" value="'+э(искать.текст)+'"></label><ul class="подсказки" id="кому-список"></ul>')+
+      кнопки(бр&&!сам?кнопка('поброни','Выдать по брони: '+э(бр.читатель),'главная выдать'):'',отмена())});
+  }
+  if(бр&&!поБрони()&&!книга.разрешено){
+    if(сам&&!книга.разрешено) return нуженКлюч('Книга отложена для другого читателя.','Её ждут по брони. Выдать её вам может только библиотекарь.',()=>{ книга.разрешено=true; дальше(); },true);
+    return экран('',{шаги:шаги('выдача',2),метка:['ждёт','Бронь'],строки:['Книга отложена'],
+      тело:путь(книгаСейчас(),читательПлитка(),'выдача')+
+        '<p class="пояс акцент">Её ждёт '+э(бр.читатель)+'. Если выдать сейчас, бронь подождёт возврата.</p>'+выборДней()+
+        кнопки(кнопка('выдать','Всё равно выдать','главная выдать'),кнопка('поброни','Выдать по брони'),отмена())});
+  }
+  if(сам&&!книга.разрешено&&читатель.просрочено){ const пр=(читатель.наРуках||[]).filter(в=>в.срок&&String(в.срок).slice(0,10)<днём()), одна=пр.length<=1;
+    return нуженКлюч('Срок вышел: '+(пр.length?пр.map(в=>'«'+э(в.название||в.код)+'»').join(', '):читатель.просрочено+' '+книг(читатель.просрочено))+'.',
+      'Сначала сдайте '+(одна?'её':'их')+': просто поднесите книгу к сканеру. Или библиотекарь разрешит взять ещё.',()=>{ книга.разрешено=true; дальше(); },true); }
+  if(сам&&!книга.разрешено&&лимит&&(читатель.наРуках||[]).length>=лимит) return нуженКлюч('У вас уже '+читатель.наРуках.length+' '+книг(читатель.наРуках.length)+' на руках.','Больше '+лимит+' сразу можно только с разрешения библиотекаря.',()=>{ книга.разрешено=true; дальше(); },true);
+  return экран('',{шаги:шаги('выдача',2),метка:['выдача',бр?'Выдача по брони':'Выдача'],строки:[сам?'Взять книгу?':'Выдать книгу?'],
+    тело:путь(книгаСейчас(бр?'отложена для этого читателя':''),читательПлитка(),'выдача')+выборДней()+кнопки(кнопка('выдать',сам?'Взять':бр?'Выдать по брони':'Выдать','главная выдать'),отмена())});
+}
+function книг(н){ const д=н%100, е=н%10; return д>10&&д<20?'книг':е===1?'книга':е>=2&&е<=4?'книги':'книг'; }
+function срокПосле(д){ const т=new Date(Date.now()+д*864e5); return String(т.getDate()).padStart(2,'0')+'.'+String(т.getMonth()+1).padStart(2,'0')+'.'+т.getFullYear(); }
+
+/* ── ожидание: знак сканера по центру ── */
+const QR='<svg class="qr" viewBox="0 0 120 120" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2"><path d="M4 30V4h26M90 4h26v26M116 90v26H90M30 116H4V90"/></g>'+
+  '<g fill="currentColor" opacity=".9"><rect x="26" y="26" width="24" height="24"/><rect x="70" y="26" width="24" height="24"/><rect x="26" y="70" width="24" height="24"/>'+
+  '<rect x="62" y="62" width="8" height="8"/><rect x="78" y="68" width="8" height="8"/><rect x="68" y="82" width="8" height="8"/><rect x="86" y="86" width="8" height="8"/></g>'+
+  '<rect class="луч" x="10" y="58" width="100" height="3" fill="var(--accent)"/></svg>';
+const ИК_ВЗЯТЬ='<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 11c-4-3-9-3-14-2v21c5-1 10-1 14 2 4-3 9-3 14-2V9c-5-1-10-1-14 2zm0 0v21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
+const ИК_СДАТЬ='<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M9 12h18a6 6 0 0 1 0 12H12M16 18l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+// шаги сверху: где человек сейчас и что дальше
+const ШАГИ={выдача:['Книга','Билет','Подтверждение'],возврат:['Книга','Подтверждение']};
+function шаги(путь,сейчас,порядок){
+  const с=порядок||ШАГИ[путь];
+  return '<ol class="шаги" aria-label="Шаги">'+с.map((т,i)=>'<li class="'+(i<сейчас?'да':i===сейчас?'сейчас':'')+'"><i>'+(i<сейчас?'✓':i+1)+'</i>'+т+'</li>').join('')+'</ol>';
+}
+// картинки на главном: меняются по кругу. В обычные дни обычные, в новогоднее оформление новогодние,
+// 31 декабря – 2 января открытки «С Новым годом», 6–8 января «С Рождеством».
+// Рамка в альбомной ориентации вытянута вверх (берём вертикальные), в книжной – вширь (горизонтальные).
+const КАРТИНКИ={
+  g:{обычные:'01 02-l 05 06-l 09 10-l 12-l 13 14-l 16-l 17 18-l 20-l 22-l 24-l 25',
+     новогодние:'01 03 05 07 09 11 13 15 17 19 21 23 24 25',
+     сНовымГодом:'01 02 03 04 05 06 07 08 09 10',
+     сРождеством:'01 02 03 04 05 06 07 08 09 10'},
+  v:{обычные:'01 03 05 07 09 11 13 15 17 19 21 23 25',
+     новогодние:'01 03 05 07 09 11 13 15 17 19 21 23 24 25',
+     сНовымГодом:'01 02 03 04 05 06 07 08 09 10',
+     сРождеством:'01 02 03 04 05 06 07 08 09 10'}};
+const КАРТ_ПАПКА={обычные:'ob',новогодние:'ng',сНовымГодом:'sng',сРождеством:'srz'};
+const КАРТ_СМЕНА=90e3;
+let обои=помню.читать('обои','да'), обоиНомер=Math.floor(Math.random()*100);
+const новыйГод=()=>document.documentElement.dataset.фон==='новогодний';
+function праздникСейчас(){
+  if(!новыйГод()) return '';
+  const д=new Date(), м=д.getMonth(), ч=д.getDate();
+  if((м===11&&ч===31)||(м===0&&ч<=2)) return 'сНовымГодом';
+  if(м===0&&ч>=6&&ч<=8) return 'сРождеством';
+  return '';
+}
+function обоиСейчас(){
+  if(обои==='нет') return '';
+  const набор=праздникСейчас()||(новыйГод()?'новогодние':'обычные');
+  const вид=matchMedia('(orientation:portrait)').matches?'g':'v';
+  const номера=КАРТИНКИ[вид][набор].split(' ').filter(Boolean); if(!номера.length) return '';
+  return 'static/stoika/kartinki/'+вид+'-'+КАРТ_ПАПКА[набор]+'-'+номера[обоиНомер%номера.length]+'.webp';
+}
+// следующая картинка: сначала грузим целиком, потом плавно меняем, чтобы не мигало пустым
+function следующиеОбои(){
+  const ф=карта.querySelector('.обои img'); if(!ф) return;
+  обоиНомер++; const адрес=обоиСейчас(); if(!адрес||ф.getAttribute('src')===адрес) return;
+  const н=new Image(); н.onload=()=>{ ф.style.opacity=0; setTimeout(()=>{ ф.src=адрес; ф.style.opacity=1; },450); }; н.src=адрес;
+}
+// поздравление на главном: в декабре «с наступающим», в январе «с Новым годом»
+function поздравление(){ if(!новыйГод()) return ''; return new Date().getMonth()===11?'С наступающим Новым годом! ':'С Новым годом! '; }
+const ИК_ПОДАРОК='<svg viewBox="0 0 40 40" aria-hidden="true"><rect x="7" y="16" width="26" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="5" y="11" width="30" height="6" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M20 11v23" stroke="currentColor" stroke-width="1.8"/><path d="M20 11c-3-6-10-6-9-1 1 3 6 1 9 1zm0 0c3-6 10-6 9-1-1 3-6 1-9 1z" fill="none" stroke="#D9343A" stroke-width="1.8" stroke-linejoin="round"/></svg>';
+const ИК_ЁЛКА='<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 4l7 10h-4l7 9h-5l7 9H8l7-9h-5l7-9h-4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M20 32v5" stroke="currentColor" stroke-width="1.8"/><circle cx="17" cy="20" r="1.6" fill="#D9343A"/><circle cx="23" cy="26" r="1.6" fill="#FFC93C"/><circle cx="21" cy="14" r="1.4" fill="#6E8BFF"/></svg>';
+function покой(){
+  скрытьКлавуНиз(); нк=null;
+  ключЖдёт=null; ключКто=''; продлениеЖдёт=false; продлениеСвоё=false; читатель=null; книга=null; дней=срокОбычный; продление=false; искать.текст=''; искать.список=[]; искать.похожие=null;
+  const сам=режим==='сам';
+  const фото=обоиСейчас();
+  экран('покой',{тело:'<div class="покой-ряд"><div class="покой-текст">'+шаги('выдача',0)+
+    '<h1 class="вопрос"><span class="м"><span>'+(сам?'Поднесите QR книги':'Отсканируйте книгу')+'</span></span></h1>'+
+    '<p class="подзаг" id="подзаг">'+поздравление()+'Сканер под экраном. Неважно, берёте вы книгу или сдаёте.</p>'+
+    '<div class="пути"><button type="button" class="путь-кн взять" data-дело="как-взять">'+(новыйГод()?ИК_ПОДАРОК:ИК_ВЗЯТЬ)+'<b>Взять</b><span>книга, потом билет или бейдж</span></button>'+
+    '<button type="button" class="путь-кн сдать" data-дело="как-сдать">'+(новыйГод()?ИК_ЁЛКА:ИК_СДАТЬ)+'<b>Сдать</b><span>только книга, один скан</span></button></div>'+
+    (сам?'':'<label class="руками"><input id="руками" inputmode="none" placeholder="Код книги или фамилия читателя" autocomplete="off">'+кнопка('руками','Искать')+'</label><button type="button" class="кн мал нк-кн" data-дело="нк">+ Новая книга</button>')+'</div>'+
+    (фото?'<figure class="обои"><img alt="" src="'+фото+'"><span class="луч-фото"></span></figure>':'')+'</div>'});
+  const ф=карта.querySelector('.обои img');
+  // если набора картинок на сервере нет, показываем одну старую, а если и её нет, убираем рамку
+  if(ф) ф.addEventListener('error',()=>{ const з=новыйГод()?'static/stoika/oboi-novogodnie.webp':'static/stoika/oboi-obychnye.webp';
+    if(ф.getAttribute('src')!==з) ф.src=з; else { ф.parentNode.remove(); уместить(); } });
+}
+
+let сброс=0;
+// через «через» мс ответ уходит с экрана: книга забывается, читатель (у библиотекаря) остаётся
+function экран(вид,о,через){
+  clearTimeout(сброс);
+  карта.className='карта '+(вид||'');
+  const з=(о.строки||[]).map(с=>'<span class="м"><span>'+с+'</span></span>').join('');
+  карта.innerHTML=(о.шаги||'')+(о.метка?'<span class="метка '+о.метка[0]+'">'+о.метка[1]+'</span>':'')+(з?'<h1 class="вопрос">'+з+'</h1>':'')+(о.тело||'');
+  if(через) сброс=setTimeout(()=>{ книга=null; дальше(); },через);
+  if($('#кому-список')) рисоватьПодсказки();
+  уместить();
+}
+function уместить(){ const с=карта.parentNode; карта.classList.remove('тесно'); if(карта.scrollHeight>с.clientHeight-16) карта.classList.add('тесно'); }
+addEventListener('resize',уместить);
+matchMedia('(orientation:portrait)').addEventListener('change',()=>{ const ф=карта.querySelector('.обои img'); if(ф){ обоиНомер--; следующиеОбои(); } });
+
+/* ── действия ── */
+async function выдать(){
+  const з={тип:'выдать',код:книга.код,название:книга.название||'',автор:книга.автор||'',читатель:читатель?{id:читатель.id,имя:читатель.имя,группа:читатель.группа,сырой:читатель.сырой}:null,
+           дней:дней,когда:Date.now(),ид:Date.now()+'-'+Math.random().toString(36).slice(2,7)};
+  if(!з.читатель) return;
+  занят();
+  try{ const о=await отправить(з); готово(з,о); }
+  catch(e){ ошибкаДела(з,e); }
+}
+async function вернуть(){
+  const з={тип:'вернуть',код:книга.код,название:книга.название||'',автор:книга.автор||'',стоит:книга.стоит||'',когда:Date.now(),ид:Date.now()+'-'+Math.random().toString(36).slice(2,7)};
+  занят();
+  try{ const о=await отправить(з); готово(з,о); }
+  catch(e){ ошибкаДела(з,e); }
+}
+async function продлить(){
+  const з={тип:'продлить',код:книга.код,название:книга.название||'',автор:книга.автор||'',дней:дней,когда:Date.now(),ид:Date.now()+'-'+Math.random().toString(36).slice(2,7)};
+  const кто=(книга.выдача||{}).читатель||'';
+  з.читатель={имя:кто};
+  занят();
+  try{
+    const о=await запрос('api/продлить',{коды:[з.код],дней:з.дней});
+    сигнал(true); записать(з,'готово');
+    книга=null; продление=false; if(режим==='сам') читатель=null;
+    экран('удача',{метка:['выдача','Продление'],строки:['Продлено','<span class="срок">до '+дата(о.срок)+'</span>'],
+      тело:путь(книгаПлитка({код:з.код,назв:з.название?э(з.название):'Книга '+э(з.код),авт:э(з.автор)}),
+        '<figure class="кто"><div class="лицо">'+(режим==='библиотекарь'&&кто?э(инициалы(кто)):'✓')+'</div><b>'+(режим==='библиотекарь'&&кто?э(кто):'Книга у вас')+'</b><span>вернуть до '+дата(о.срок)+'</span></figure>','выдача готово')},6000);
+  }catch(e){
+    сигнал(false); продление=false;
+    const нет=e instanceof НетСвязи;
+    экран('ошибка',{строки:[нет?'Без связи продлить нельзя':'Продлить не вышло'],
+      тело:'<p class="пояс">'+(нет?'Срок хранится на сервере. Попробуйте, когда связь вернётся, или просто сдайте книгу.':э(e.message))+'</p>'+кнопки(кнопка('сброс','Понятно'))},8000);
+  }
+}
+function занят(){ карта.querySelectorAll('button').forEach(б=>{ б.disabled=true; }); const п=карта.querySelector('.путь'); if(п) п.classList.add('идёт'); }
+async function отправить(з){
+  if(з.тип==='вернуть') return запрос('api/вернуть',{коды:[з.код]});
+  const ч=з.читатель, тело={коды:[з.код],дней:з.дней};
+  if(ч.id) тело.user_id=ч.id;
+  else if(ч.имя&&!ч.сырой) тело.читатель=ч.имя;        // библиотекарь вписал руками
+  else{ const о=await запрос('api/опознать',{код:ч.сырой}); if(о.id) тело.user_id=о.id; else тело.читатель=о.имя; ч.имя=о.имя; }
+  return запрос('api/выдать',тело);
+}
+// итог: книга «уезжает» по стрелке к читателю или в библиотеку
+function путьИтога(з,подписьКуда){
+  const к=книгаПлитка({код:з.код,назв:з.название?э(з.название):'Книга '+э(з.код),авт:э(з.автор||'')});
+  if(з.тип==='выдать'){ const ч=з.читатель||{};
+    return путь(к,'<figure class="кто"><div class="лицо">'+(ч.имя?э(инициалы(ч.имя)):'✓')+'</div><b>'+(ч.имя?э(ч.имя):'Билет принят')+'</b><span>'+(подписьКуда||э(ч.группа||''))+'</span></figure>','выдача готово'); }
+  return путь(к,библиотекаПлитка(подписьКуда||(з.стоит?э(з.стоит):'на полку')),'возврат готово');
+}
+function готово(з,о){
+  сигнал(true);
+  записать(з,'готово');
+  const сам=режим==='сам';
+  let ещё='';
+  if(з.тип==='вернуть'){
+    if(о.ждут&&о.ждут.length) ещё='<p class="пояс акцент">Эту книгу ждёт читатель. '+(сам?'Оставьте её на стойке.':'Отложите её: '+э(о.ждут[0].читатель))+'</p>';
+    else if(сам) ещё='<p class="пояс">Положите книгу на стойку возврата.</p>'; }
+  const отм=о.отмена;
+  книга=null; if(сам) читатель=null;
+  экран('удача',з.тип==='выдать'?{шаги:шаги('выдача',3),метка:['выдача','Выдача'],строки:[сам?'Книга ваша':'Выдано','<span class="срок">до '+дата(о.срок)+'</span>'],тело:путьИтога(з,'вернуть до '+дата(о.срок))}
+                                 :{шаги:шаги('возврат',2),метка:['возврат','Возврат'],строки:['Книга сдана'],тело:путьИтога(з)+ещё},6000+(сам?0:2000));
+  карта.insertAdjacentHTML('beforeend',отм?кнопки(кнопка('отменить','Отменить'),!сам&&читатель?кнопка('сброс','Следующий читатель'):''):'');
+  карта.отмена=отм; карта.отменаКогда=Date.now();
+}
+function ошибкаДела(з,e){
+  if(e instanceof НетСвязи){                               // без связи: запомнили и отправим сами
+    очередь.push(з); помню.писать('очередь',очередь); записать(з,'ждёт');
+    книга=null; if(режим==='сам') читатель=null;
+    сигнал(true); рисоватьВерх();
+    return экран('удача',{метка:['ждёт','Нет связи'],строки:['Записано'],тело:путьИтога(з,з.тип==='выдать'?'срок '+срокПосле(з.дней):'отправлю позже')+
+      '<p class="пояс">Отправлю сам, как только связь вернётся.</p>'},6000);
+  }
+  сигнал(false);
+  экран('ошибка',{строки:['Не получилось'],тело:'<p class="пояс">'+э(e.message)+(режим==='сам'?'. Обратитесь к библиотекарю.':'')+'</p>'+кнопки(кнопка('сброс','Понятно'))},8000);
+}
+
+/* ── очередь: досылаем по одному, по порядку ── */
+let шлём=false;
+async function отправитьОчередь(){
+  if(шлём||!очередь.length||!входОк) return; шлём=true;
+  try{
+    while(очередь.length){
+      const з=очередь[0];
+      try{ await отправить(з);
+        if(!з.название) try{ з.название=(await запрос('api/книга/'+encodeURIComponent(з.код))).название||''; }catch(_){}
+        записать(з,'готово'); }
+      catch(e){
+        if(e instanceof НетСвязи||e.код===401||e.код===403) break;
+        неПрошло.push(Object.assign({}, з, {почему:e.message})); помню.писать('не-прошло',неПрошло); записать(з,'нет');
+      }
+      очередь.shift(); помню.писать('очередь',очередь);
+    }
+  }finally{ шлём=false; рисоватьВерх(); }
+}
+
+/* ── журнал за сегодня (на этом планшете) ── */
+function записать(з,как){
+  const есть=журнал.записи.find(х=>х.ид===з.ид);
+  const ч=з.читатель&&(з.читатель.имя||'')||'';
+  if(ключКто&&!з.ключ){ з.ключ=ключКто; ключКто=''; }
+  if(есть){ есть.как=как; if(з.название) есть.название=з.название; if(ч) есть.кто=ч; } else журнал.записи.unshift({ид:з.ид,время:сейчас(),тип:з.тип,название:з.название||з.код,кто:ч,как:как,ключ:з.ключ||''});
+  журнал.записи=журнал.записи.slice(0,60);
+  помню.писать('журнал',журнал); рисоватьЖурнал();
+}
+function рисоватьЖурнал(){
+  if(журнал.день!==сегодня()) журнал={день:сегодня(),записи:[]};
+  const сам=режим==='сам', слова={готово:'',ждёт:'ждёт связи',нет:'не прошло'};
+  const строки=журнал.записи.slice(0,сам?4:12).map(х=>'<li><span class="в">'+э(х.время)+'</span><span class="ч">'+(х.тип==='выдать'?'Выдана':х.тип==='продлить'?'Продлена':х.тип==='добавить'?'Добавлена':'Сдана')+
+    ' «'+э(х.название)+'»'+(!сам&&х.кто?' · '+э(х.кто):'')+(х.ключ?' · разрешил '+э(х.ключ):'')+'</span><span class="с '+(х.как==='готово'?'':х.как)+'">'+слова[х.как]+'</span></li>');
+  const ошибки=!сам&&неПрошло.length?'<li><span class="ч с нет">Не прошло: '+неПрошло.length+'. Подробности в настройках (служебный код).</span></li>':'';
+  $('#журнал').innerHTML=ошибки+(строки.join('')||'<li><span class="ч">Пока ничего</span></li>');
+}
+function рисоватьВерх(){
+  $('#режим').textContent=режим==='сам'?'Самообслуживание':'Библиотекарь';
+  $('#крупно').hidden=режим!=='сам'; if(режим!=='сам') крупно(false);
+  const с=$('#связь'); с.className='связь'+(онлайн?'':' нет');
+  с.textContent=!входОк?'Вход истёк: позовите библиотекаря':онлайн?'На связи':'Нет связи';
+  const о=$('#очередь'); о.hidden=!очередь.length; о.textContent='Ждут отправки: '+очередь.length;
+  if(!входОк&&!$('#войти')){ const б=document.createElement('button'); б.id='войти'; б.className='кн мал'; б.type='button'; б.dataset.дело='войти'; б.textContent='Войти'; с.after(б); }
+  рисоватьЖурнал();
+}
+
+/* ── настройки: служебный код (работает и без связи) или бейдж сотрудника ── */
+const новыйКод=()=>'UCHHAB-STOIKA-'+Array.from(crypto.getRandomValues(new Uint8Array(6)),б=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[б%32]).join('');
+let служебный=помню.читать('служебный','');
+if(!служебный){ служебный=новыйКод(); помню.писать('служебный',служебный); }
+const настр=$('#настройки');
+(()=>{ let т=0; const р=$('#режим');
+  const стоп=()=>clearTimeout(т);
+  р.addEventListener('pointerdown',()=>{ стоп(); т=setTimeout(()=>{ тронули(); if(настр.hidden) телКлючЭкран(); },2500); });
+  ['pointerup','pointerleave','pointercancel'].forEach(с=>р.addEventListener(с,стоп));
+  $('#сотр-знак').addEventListener('click',()=>{ тронули(); if(настр.hidden) телКлючЭкран(); });
+  р.addEventListener('contextmenu',e=>e.preventDefault()); })();
+function открытьНастройки(){
+  $('#н-код').textContent=служебный;
+  $('#н-ошибки').textContent='Не прошло: '+неПрошло.length+(неПрошло.length?' ('+неПрошло.map(х=>(х.тип==='выдать'?'выдача':'возврат')+' «'+(х.название||х.код)+'»: '+х.почему).join('; ')+')':'');
+  $('#н-ошибки-ряд').hidden=!неПрошло.length;
+  настр.querySelectorAll('[data-режим]').forEach(б=>б.setAttribute('aria-pressed',б.dataset.режим===режим));
+  рисоватьСрок(); рисоватьЛимит(); рисоватьПин(); рисоватьОбои(); рисоватьТему(); рисоватьФон();
+  настр.hidden=false; покой(); const вн=настр.querySelector('.внутри'); if(вн) вн.scrollTop=0; настр.scrollTop=0;
+}
+function сменитьРежим(новый){ режим=новый; помню.писать('режим',режим); рисоватьВерх(); покой(); }
+$('#н-режим').addEventListener('click',e=>{ const б=e.target.closest('[data-режим]'); if(!б) return; сменитьРежим(б.dataset.режим);
+  настр.querySelectorAll('[data-режим]').forEach(к=>к.setAttribute('aria-pressed',к.dataset.режим===режим)); });
+function рисоватьСрок(){ настр.querySelectorAll('[data-срок]').forEach(б=>б.setAttribute('aria-pressed',+б.dataset.срок===срокОбычный)); }
+function рисоватьТему(){ const т=document.documentElement.dataset.тема; настр.querySelectorAll('[data-тема]').forEach(б=>б.setAttribute('aria-pressed',б.dataset.тема===т)); }
+$('#н-тема').addEventListener('click',e=>{ const б=e.target.closest('[data-тема]'); if(!б) return; document.documentElement.dataset.тема=б.dataset.тема; помню.писать('тема',б.dataset.тема); рисоватьТему(); });
+let фон=помню.читать('фон','авто');
+function рисоватьФон(){ настр.querySelectorAll('[data-фон]').forEach(б=>б.setAttribute('aria-pressed',б.dataset.фон===фон)); }
+$('#н-фон').addEventListener('click',e=>{ const б=e.target.closest('[data-фон]'); if(!б) return; фон=б.dataset.фон; помню.писать('фон',фон);
+  const д=new Date(), м=д.getMonth()+1, ч=д.getDate(), сезон=(м===12&&ч>=10)||(м===1&&ч<=20);
+  document.documentElement.dataset.фон=фон==='новогодний'||(фон==='авто'&&сезон)?'новогодний':''; рисоватьФон(); снег(); покой(); });
+// снег: 18 снежинок, только transform — слабому планшету по силам; заводим, только когда праздник включён
+function снег(){
+  const с=$('#снег'); if(!новыйГод()){ с.innerHTML=''; return; } if(с.childElementCount) return;
+  let h=''; for(let i=0;i<18;i++){ const р=(3+Math.random()*4).toFixed(1);
+    h+='<i style="left:'+(Math.random()*100).toFixed(1)+'%;--р:'+р+'px;--т:'+(9+Math.random()*9).toFixed(1)+'s;--з:-'+(Math.random()*18).toFixed(1)+'s;--в:'+(Math.random()*80-40).toFixed(0)+'px"></i>'; }
+  с.innerHTML=h;
+}
+снег();
+function рисоватьОбои(){ настр.querySelectorAll('[data-обои]').forEach(б=>б.setAttribute('aria-pressed',б.dataset.обои===(обои==='нет'?'нет':'да'))); }
+$('#н-обои').addEventListener('click',e=>{ const б=e.target.closest('[data-обои]'); if(!б) return; обои=б.dataset.обои; помню.писать('обои',обои); рисоватьОбои(); покой(); });
+function пинХеш(т){ let h=2166136261; for(const c of 'стойка:'+т){ h^=c.codePointAt(0); h=Math.imul(h,16777619)>>>0; } return h.toString(36); }
+function рисоватьПин(){ $('#н-пин-про').textContent=пин?'задан. Нужен вместе с бейджем для опасных действий: бронь другого, просрочка, сверх лимита':'не задан: опасные действия подтверждаются одним бейджем'; $('#н-пин-нет').hidden=!пин; $('#н-пин-пад').hidden=true; }
+// PIN задаём кнопками на экране: клавиатуры у стойки нет
+let новыйПин='';
+function рисоватьПад(){ $('#н-пин-точки').innerHTML='••••••'.split('').map((т,i)=>'<i class="'+(i<новыйПин.length?'да':'')+'"></i>').join('');
+  $('#н-пин-кнопки').innerHTML=[1,2,3,4,5,6,7,8,9,'⌫',0,'Сохранить'].map(ц=>'<button type="button" class="кн" data-нц="'+ц+'"'+(ц==='Сохранить'&&новыйПин.length<4?' disabled':'')+'>'+ц+'</button>').join(''); }
+$('#н-пин-да').addEventListener('click',()=>{ новыйПин=''; $('#н-пин-пад').hidden=false; $('#н-пин-про').textContent='наберите 4–6 цифр и нажмите «Сохранить»'; рисоватьПад(); });
+$('#н-пин-кнопки').addEventListener('click',e=>{ const б=e.target.closest('[data-нц]'); if(!б) return; const ц=б.dataset.нц;
+  if(ц==='⌫') новыйПин=новыйПин.slice(0,-1);
+  else if(ц==='Сохранить'){ if(новыйПин.length<4) return; пин=пинХеш(новыйПин); новыйПин=''; помню.писать('пин',пин); $('#н-пин-пад').hidden=true; return рисоватьПин(); }
+  else if(новыйПин.length<6) новыйПин+=ц;
+  рисоватьПад(); });
+$('#н-пин-нет').addEventListener('click',()=>{ пин=''; помню.писать('пин',''); рисоватьПин(); });
+function рисоватьЛимит(){ настр.querySelectorAll('[data-лимит]').forEach(б=>б.setAttribute('aria-pressed',+б.dataset.лимит===лимит)); }
+$('#н-лимит').addEventListener('click',e=>{ const б=e.target.closest('[data-лимит]'); if(!б) return; лимит=+б.dataset.лимит; помню.писать('лимит',лимит); рисоватьЛимит(); });
+$('#н-срок').addEventListener('click',e=>{ const б=e.target.closest('[data-срок]'); if(!б) return;
+  срокОбычный=+б.dataset.срок; помню.писать('срок',срокОбычный); дней=срокОбычный; рисоватьСрок(); });
+$('#н-новый').addEventListener('click',()=>{ служебный=новыйКод(); помню.писать('служебный',служебный); $('#н-код').textContent=служебный; });
+$('#н-закрыть').addEventListener('click',()=>{ настр.hidden=true; });
+
+
+/* ── телефон вместо сканера: та же связка, что на пульте (api/телефон/*). Телефон сканирует камерой, коды приходят сюда ── */
+let телСвязь=помню.читать('телефон',''), телЕсть=false, телЖдёт=null;
+function телРисовать(){ $('#н-тел-статус').textContent=телЕсть?'подключён':телСвязь?'ждём телефон':'не подключён'; $('#н-тел-откл').hidden=!телСвязь; }
+// рисовалка QR лежит на нашем же сервере (стойка-qr.js): чужие сайты планшету не нужны
+const qrБиблиотека=()=>window.qrcode?Promise.resolve():new Promise((да,нет)=>{ const с=document.createElement('script'); с.src='стойка-qr.js'; с.onload=да; с.onerror=нет; document.head.append(с); });
+async function телПодключить(){
+  const м=$('#н-тел-qr'); м.hidden=false; м.innerHTML='<span class="пояс" style="margin:0">Готовлю QR…</span>';
+  let j; try{ j=await запрос('api/телефон/новый',{}); }catch(e){ м.innerHTML='<span class="пояс" style="margin:0">'+(e instanceof НетСвязи?'Нет связи с сервером, подключить телефон сейчас нельзя.':э(e.message))+'</span>'; return; }
+  телСвязь=j.id; телЕсть=false; помню.писать('телефон',телСвязь); телРисовать();
+  const адрес=new URL('phone',document.baseURI).href+'#'+j.ключ;
+  м.innerHTML='<div class="q" id="н-q"></div><ol><li>Откройте на телефоне камеру.</li><li>Наведите на QR и откройте ссылку.</li><li>Разрешите странице камеру.</li></ol>';
+  try{ await qrБиблиотека(); const q=qrcode(0,'M'); q.addData(адрес); q.make(); $('#н-q').innerHTML=q.createSvgTag({cellSize:4,margin:2,scalable:true}); }
+  catch(_){ $('#н-q').outerHTML='<code style="word-break:break-all">'+э(адрес)+'</code>'; }
+  телСлушать(true);
+}
+async function телОтключить(){ const ид=телСвязь; телСвязь=''; телЕсть=false; помню.писать('телефон',''); телЖдёт&&телЖдёт.abort(); телЖдёт=null; $('#н-тел-qr').hidden=true; телРисовать();
+  if(ид) try{ await запрос('api/телефон/отключить',{id:ид}); }catch(_){} }
+async function телСлушать(заново){
+  if(заново&&телЖдёт) телЖдёт.abort(); else if(телЖдёт) return;
+  if(!телСвязь) return;
+  const ид=телСвязь, мой=телЖдёт=new AbortController();
+  while(ид===телСвязь&&мой===телЖдёт){
+    let r=null, j=null;
+    try{ r=await fetch('api/телефон/жду?id='+encodeURIComponent(ид)+'&был='+(телЕсть?1:0),{signal:мой.signal,credentials:'same-origin',cache:'no-store'}); if(r.ok) j=await r.json(); }
+    catch(_){ if(мой.signal.aborted) break; }
+    if(мой!==телЖдёт) return;
+    if(r&&(r.status===404||r.status===401)){ телСвязь=''; телЕсть=false; помню.писать('телефон',''); телРисовать(); break; }
+    if(!j){ await new Promise(д=>setTimeout(д,5000)); continue; }
+    if('подключён' in j&&j.подключён!==телЕсть){ телЕсть=j.подключён; телРисовать(); if(телЕсть){ $('#н-тел-qr').hidden=true; } }
+    (j.коды||[]).forEach(к=>{ настр.hidden=true; скан(к); });
+  }
+  if(мой===телЖдёт) телЖдёт=null;
+}
+$('#н-тел').addEventListener('click',телПодключить);
+$('#н-тел-откл').addEventListener('click',телОтключить);
+телРисовать(); setTimeout(()=>телСлушать(),1500);
+
+/* ── кнопки на карте ── */
+карта.addEventListener('click',async e=>{
+  const б=e.target.closest('button'); if(!б) return; тронули();
+  if(б.dataset.дней){ дней=+б.dataset.дней; return дальше(); }
+  const д=б.dataset.дело;
+  if(д==='сброс') return покой();
+  if(д==='выдать') return выдать();
+  if(д==='вернуть') return вернуть();
+  if(д==='как-взять'||д==='как-сдать'){ карта.querySelectorAll('.путь-кн').forEach(к=>к.classList.toggle('горит',к===б));
+    $('#подзаг').textContent=д==='как-взять'?'Поднесите к сканеру QR книги, потом свой билет или бейдж.':'Поднесите к сканеру QR книги. Больше ничего не нужно.'; return; }
+  if(д==='ключ-нет'){ ключЖдёт=null; return покой(); }
+  if(д==='пин') return пинЦифра(б.dataset.ц);
+  if(д==='сотр'){ телКлючИд=''; return сотрудникЭкран(''); }
+  if(д==='тел') return телКлючЭкран();
+  if(д==='сотр-да') return сотрудникПроверить();
+  if(б.dataset.кл!==undefined) return клавиша(б.dataset.кл);
+  if(д==='продлить') return начатьПродление();
+  if(д==='продлить-нет'){ продление=false; продлениеЖдёт=false; return дальше(); }
+  if(д==='продлить-да') return продлить();
+  if(д==='нк') return новаяКнига('');
+  if(д==='нк-плюс'||д==='нк-минус'){ запомнитьНК(); нк.экз=Math.max(1,Math.min(50,нк.экз+(д==='нк-плюс'?1:-1))); return рисоватьНовуюКнигу(); }
+  if(д==='нк-да') return сохранитьКнигу();
+  if(д==='нк-другая'){ нк.к_коду=''; return рисоватьНовуюКнигу(); }
+  if(д==='офлайн-взять') return нуженКлюч('Нет связи с сервером.','Я не могу проверить бронь и долги. Без связи подтверждает бейдж или служебный код.',()=>{ книга.разрешено=true; дальше(); },true);
+  if(д==='продлить-код') return продлитьИзКарточки(б.dataset.код,б);
+  if(д==='в-библиотекаря') return сменитьРежим('библиотекарь');
+  if(д==='руками'){ const в=$('#руками').value.trim(); if(в) скан(в); return; }
+  if(д==='кто') return взятьЧитателя(искать.список[+б.dataset.и]);
+  if(д==='похож'){ const ч=искать.похожие[+б.dataset.и]; return ч.id?взятьЧитателя(ч):(искать.текст=ч.имя,д_наимя()); }
+  if(д==='наимя') return д_наимя();
+  if(д==='завести') return завестиЧитателя(false);
+  if(д==='завести-всё-равно') return завестиЧитателя(true);
+  if(д==='поброни') return выдатьПоБрони();
+  if(д==='отменить'){
+    const о=карта.отмена, когда=карта.отменаКогда||0; if(!о) return;
+    // отменить можно только последнее и только 5 минут: потом — через библиотекаря на сайте
+    const поздно=()=>Date.now()-когда>ОТМЕНА_МИН*60e3;
+    if(поздно()) return экран('ошибка',{строки:['Отменить уже нельзя'],тело:'<p class="пояс">Прошло больше '+ОТМЕНА_МИН+' минут. Обратитесь к библиотекарю.</p>'},5000);
+    if(режим==='сам'&&!ключКто) return нуженКлюч('Отменить то, что только что сделали.','Если вы ошиблись книгой или билетом, библиотекарь всё исправит.',()=>{ if(поздно()){ ключКто=''; return экран('ошибка',{строки:['Отменить уже нельзя'],тело:'<p class="пояс">Прошло больше '+ОТМЕНА_МИН+' минут.</p>'},5000); } карта.отмена=о; отменитьДело(о); });
+    return отменитьДело(о);
+  }
+});
+async function отменитьДело(о){
+  {
+    const кто=ключКто; ключКто='';
+    try{ await запрос('api/отменить',о); экран('удача',{строки:['Отменено'],тело:кто?'<p class="пояс">Разрешил: '+э(кто)+'</p>':''},3000); журнал.записи.shift(); помню.писать('журнал',журнал); рисоватьЖурнал(); }
+    catch(e2){ экран('ошибка',{строки:['Отменить не вышло'],тело:'<p class="пояс">'+э(e2.message)+'</p>'},5000); }
+  }
+}
+карта.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='руками'){ e.preventDefault(); карта.querySelector('[data-дело=руками]').click(); }
+  if(e.key==='Enter'&&/^с-/.test(e.target.id)){ e.preventDefault(); клав.готово(); return; }
+  if(e.key==='Enter'&&e.target.id==='кому'){ e.preventDefault(); const п=карта.querySelector('#кому-список button'); if(п) п.click(); } });
+карта.addEventListener('input',e=>{ if(e.target.id==='кому') искатьЧитателя(e.target.value); });
+function д_наимя(){ const в=искать.текст.trim(); if(!в) return; искать.текст=''; искать.список=[]; читатель={id:0,имя:в,группа:'',новый:true}; дальше(); }
+document.addEventListener('click',e=>{ const б=e.target.closest&&e.target.closest('[data-дело]');
+  if(!б) return;
+  if(б.dataset.дело==='забыть'){ неПрошло=[]; помню.писать('не-прошло',неПрошло); рисоватьЖурнал(); $('#н-ошибки-ряд').hidden=true; }
+  if(б.dataset.дело==='войти') fetch('api/выход',{method:'POST',credentials:'same-origin'}).catch(()=>{}).then(()=>location.reload()); });
+
+/* ── простой: сбросить начатое, двигать текст от выгорания, обновиться при новой версии ── */
+function тронули(){ последнее=Date.now(); }
+function крупно(да){ document.body.classList.toggle('крупно',да); $('#крупно').setAttribute('aria-pressed',да); уместить(); }
+$('#крупно').addEventListener('click',()=>{ тронули(); крупно(!document.body.classList.contains('крупно')); });
+setInterval(()=>{
+  const д=new Date(); $('#часы').textContent=сейчас();
+  const тихо=Date.now()-последнее;
+  document.body.classList.toggle('спит',тихо>60e3);
+  if((книга||читатель||ключЖдёт)&&тихо>(режим==='сам'&&!ключЖдёт?20e3:180e3)&&настр.hidden) покой();
+  if(тихо>90e3&&document.body.classList.contains('крупно')) крупно(false);
+  if(д.getTime()%КАРТ_СМЕНА<1000&&карта.classList.contains('покой')&&!книга&&!читатель) следующиеОбои();   // следующий читатель начинает с обычного размера
+  if(!настр.hidden&&тихо>120e3) настр.hidden=true;
+  if(д.getSeconds()===0&&д.getMinutes()%10===0) карта.style.transform='translate('+(Math.random()*16-8).toFixed(0)+'px,'+(Math.random()*16-8).toFixed(0)+'px)';
+  if(тихо>10*60e3&&Date.now()-загружена>6*3600e3&&онлайн&&!очередь.length&&!книга&&!читатель) location.reload();
+  if(новаяЕсть&&тихо>60e3&&онлайн&&!очередь.length&&!книга&&!читатель&&!ключЖдёт&&настр.hidden){ новаяЕсть=false; обновиться(); }   // залили новую версию — подхватываем, пока никого нет
+},1000);
+// связь: проверяем чаще, когда её нет или есть что отправить
+async function пульс(){
+  try{ const r=await fetch('стойка-sw.js?п='+Date.now(),{cache:'no-store',credentials:'same-origin'}); связь(r.ok); }catch(_){ связь(false); }
+  if(онлайн) отправитьОчередь();
+  setTimeout(пульс,!онлайн||очередь.length?20e3:120e3);
+}
+async function продлитьВход(){
+  try{ const о=await запрос('api/стойка/продлить',{}); входОк=true; $('#кто').textContent=о.имя?'· '+о.имя:''; рисоватьВерх(); отправитьОчередь(); }catch(_){}
+}
+addEventListener('online',()=>пульс());
+addEventListener('offline',()=>связь(false));
+/* обновление: пять быстрых нажатий на логотип или само, когда на сервер залили новую версию и у стойки никого нет */
+async function обновиться(){
+  экран('ждём',{строки:['Обновляюсь…']});
+  try{ await fetch(location.pathname,{cache:'reload',credentials:'same-origin'}); }catch(_){}
+  location.reload();
+}
+{ let н=0,т=0; $('.верх .знак').addEventListener('pointerdown',()=>{ const сейчас=Date.now(); н=сейчас-т<700?н+1:1; т=сейчас; if(н>=5){ н=0; обновиться(); } }); }
+let версия='', новаяЕсть=false;
+async function проверитьВерсию(){
+  try{ const r=await fetch(location.pathname,{cache:'no-store',credentials:'same-origin'});
+    if(r.ok&&/text\/html/.test(r.headers.get('content-type')||'')){ const т=await r.text(), м=т.match(/name="стойка-версия" content="([^"]+)"/);
+      const моя=(document.querySelector('meta[name="стойка-версия"]')||{}).content||'разработка';
+      if(м&&моя!=='разработка'&&м[1]!=='разработка'){ if(м[1]!==моя) новаяЕсть=true; }   // номер версии ставит скрипт заливки
+      else if(т.length>1000){ if(!версия) версия=т; else if(т!==версия) новаяЕсть=true; } } }catch(_){}
+  setTimeout(проверитьВерсию,новаяЕсть?30e3:3*60e3);
+}
+setTimeout(проверитьВерсию,5e3);
+if('serviceWorker' in navigator) navigator.serviceWorker.register('стойка-sw.js',{scope:location.pathname}).catch(()=>{});
+
+рисоватьВерх(); покой(); продлитьВход(); setInterval(продлитьВход,12*3600e3); setTimeout(пульс,20e3);
+$('#часы').textContent=сейчас();
+})();
+</script>
+</body>
+</html>
