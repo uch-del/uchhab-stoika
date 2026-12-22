@@ -1230,7 +1230,8 @@ input{-webkit-user-select:text;user-select:text}
     <div class="field"><label for="пароль"><span>Пароль</span></label><div class="vhod__pass"><input id="пароль" type="password" autocomplete="current-password" oninput="сброс()"><button class="vhod__eye" type="button" onclick="показПароль(this)" aria-label="Показать пароль">Показать</button></div></div>
     <label class="field" id="поле-код" hidden><span>Код из аутентификатора</span><input id="код" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" oninput="сброс()"></label>
     <p class="vhod__error" id="ошибка" role="alert" hidden></p>
-    <label class="vhod__consent"><input type="checkbox" id="согласие" onchange="сброс()"><span>Я&nbsp;прочитал(а) и&nbsp;соглашаюсь с&nbsp;<a href="/privacy" id="политика">политикой конфиденциальности</a> и&nbsp;обработкой персональных данных.</span></label>
+    <label class="vhod__consent"><input type="checkbox" id="политика-да" onchange="сброс()"><span>Я&nbsp;прочитал(а) <a href="/privacy" id="политика">политику конфиденциальности</a>.</span></label>
+    <label class="vhod__consent"><input type="checkbox" id="согласие" onchange="сброс()"><span>Даю <a href="/biblio/согласие" id="согласие-текст">согласие на&nbsp;обработку персональных данных</a>.</span></label>
     <div class="login__alt"><button class="btn" id="кнопка-войти" type="submit"><span class="btn__fill"></span><span class="btn__label">Войти</span><svg class="btn__arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
   </form>
   <div class="login__media">
@@ -1250,18 +1251,21 @@ input{-webkit-user-select:text;user-select:text}
 const $=s=>document.querySelector(s);
 if('{{читатель}}') $('#читатель').hidden=false;
 // у стойки нет вкладок и кнопки «Назад»: политику показываем поверх входа, а не уводим со страницы
-$('#политика').addEventListener('click',e=>{ e.preventDefault(); const о=$('#политика-окно'); о.querySelector('iframe').src='/privacy'; о.hidden=false; });
+function окноДок(адрес,запасной){ const о=$('#политика-окно'); о.querySelector('iframe').src=адрес; о.hidden=false;
+  if(запасной) fetch(адрес,{method:'HEAD',credentials:'same-origin'}).then(r=>{ if(!r.ok) о.querySelector('iframe').src=запасной; }).catch(()=>{}); }
+$('#политика').addEventListener('click',e=>{ e.preventDefault(); окноДок('/privacy'); });
+$('#согласие-текст').addEventListener('click',e=>{ e.preventDefault(); окноДок('/biblio/согласие','/privacy'); });   // пока отдельной страницы согласия нет, показываем политику
 $('#политика-закрыть').addEventListener('click',()=>{ $('#политика-окно').hidden=true; });
 function сброс(){ $('#ошибка').hidden=true; ['логин','пароль','код'].forEach(i=>$('#'+i).removeAttribute('aria-invalid')); }
 function показПароль(b){ const p=$('#пароль'); const v=p.type==='password'; p.type=v?'text':'password'; b.textContent=v?'Скрыть':'Показать'; b.setAttribute('aria-label',v?'Скрыть пароль':'Показать пароль'); }
 function ошибкаВход(t,поля){ const о=$('#ошибка'); о.textContent=t.charAt(0).toUpperCase()+t.slice(1); о.hidden=false; (поля||['логин','пароль']).forEach(i=>$('#'+i).setAttribute('aria-invalid','true')); }
 async function войти(){
   сброс();
-  if(!$('#согласие').checked){ ошибкаВход('Сначала поставьте галочку согласия на обработку данных',[]); return; }
+  if(!$('#политика-да').checked||!$('#согласие').checked){ ошибкаВход(!$('#политика-да').checked?'Отметьте, что прочитали политику конфиденциальности':'Отметьте согласие на обработку персональных данных',[]); return; }
   const кн=$('#кнопка-войти'); if(кн.disabled) return; кн.disabled=true;
   try{
     const r=await fetch('api/вход',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({логин:$('#логин').value.trim(),пароль:$('#пароль').value,код:$('#код').value.trim()})});
+      body:JSON.stringify({логин:$('#логин').value.trim(),пароль:$('#пароль').value,код:$('#код').value.trim(),согласие:true,политика:true})});
     const j=await r.json().catch(()=>({}));
     if(!r.ok){
       const т=j.detail||'Сервер не ответил. Попробуйте ещё раз.';
