@@ -1069,6 +1069,51 @@ _р = next(r for r in reversed(б.app.router.routes) if getattr(r, "path", "") =
 б.app.router.routes.insert(0, _р)
 
 
+# ── Политика для окна на экране входа (22.12.2026): /privacy ведёт на другой домен, а в окно стойки чужой сайт не открываем.
+#    Сервер сам берёт текст политики (по тому же адресу, куда ведёт /privacy) и отдаёт его со своего адреса, простой страницей.
+_ПОЛИТИКА = {"когда": 0.0, "html": ""}
+
+
+def _политика_текст() -> str:
+    if _ПОЛИТИКА["html"] and time.time() - _ПОЛИТИКА["когда"] < 86400:
+        return _ПОЛИТИКА["html"]
+    т = ""
+    for адрес in (f"{б.ПУБЛ_БАЗА.split('/biblio')[0]}/privacy", "https://vrz-rasp.ru/privacy"):
+        try:
+            т = _страница(адрес)
+            if len(т) > 500:
+                break
+        except Exception:                               # noqa: BLE001 — источник может не ответить
+            т = ""
+    if not т:
+        return _ПОЛИТИКА["html"]
+    т = re.sub(r"(?is)<(script|style|noscript|svg|nav|header|footer|form|iframe)\b.*?</\1>", " ", т)
+    м = re.search(r"(?is)<main\b[^>]*>(.*?)</main>", т) or re.search(r"(?is)<body\b[^>]*>(.*)</body>", т)
+    тело = м.group(1) if м else т
+    части = []
+    for тег, внутри in re.findall(r"(?is)<(h1|h2|h3|p|li)\b[^>]*>(.*?)</\1>", тело):
+        текст = _текст(re.sub(r"(?s)<[^>]+>", " ", внутри))
+        if текст:
+            части.append(f"<{тег.lower()}>{html.escape(текст)}</{тег.lower()}>")
+    if len(части) < 3:
+        return _ПОЛИТИКА["html"]
+    _ПОЛИТИКА.update(когда=time.time(), html=re.sub(r"((?:<li>.*?</li>\n?)+)", r"<ul>\1</ul>", "\n".join(части)))
+    return _ПОЛИТИКА["html"]
+
+
+@б.app.get("/стойка/политика", response_class=HTMLResponse)
+async def стойка_политика():
+    from starlette.concurrency import run_in_threadpool
+    тело = await run_in_threadpool(_политика_текст)
+    if not тело:
+        тело = ("<h1>Политика конфиденциальности</h1><p>Сейчас текст политики не загрузился. Он опубликован на сайте "
+                "vrz-rasp.ru в разделе «Политика конфиденциальности». Спросите библиотекаря, если нужен печатный экземпляр.</p>")
+    return HTMLResponse('<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+                        '<title>Политика конфиденциальности</title><style>body{font:18px/1.55 system-ui,sans-serif;max-width:760px;margin:0 auto;padding:28px 24px 60px;color:#101315;background:#fff}'
+                        'h1{font-weight:400;font-size:30px;line-height:1.15}h2{font-weight:500;font-size:22px;margin-top:28px}h3{font-size:19px}li{margin:4px 0}</style></head><body>'
+                        + тело + "</body></html>", headers={"Cache-Control": "no-cache"})
+
+
 _ВЫЗОВЫ_HTML = r"""<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Стойка зовёт</title><style>
 :root{color-scheme:light dark;--bg:#F6F5F1;--fg:#101315;--card:#fff;--hair:#0001;--acc:#2F5BFF;--red:#D9343A;--ok:#1F8A5B}
@@ -1230,8 +1275,8 @@ input{-webkit-user-select:text;user-select:text}
     <div class="field"><label for="пароль"><span>Пароль</span></label><div class="vhod__pass"><input id="пароль" type="password" autocomplete="current-password" oninput="сброс()"><button class="vhod__eye" type="button" onclick="показПароль(this)" aria-label="Показать пароль">Показать</button></div></div>
     <label class="field" id="поле-код" hidden><span>Код из аутентификатора</span><input id="код" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" oninput="сброс()"></label>
     <p class="vhod__error" id="ошибка" role="alert" hidden></p>
-    <label class="vhod__consent"><input type="checkbox" id="политика-да" onchange="сброс()"><span>Я&nbsp;прочитал(а) <a href="/privacy" id="политика">политику конфиденциальности</a>.</span></label>
-    <label class="vhod__consent"><input type="checkbox" id="согласие" onchange="сброс()"><span>Даю <a href="/biblio/согласие" id="согласие-текст">согласие на&nbsp;обработку персональных данных</a>.</span></label>
+    <label class="vhod__consent"><input type="checkbox" id="политика-да" onchange="сброс()"><span>Я&nbsp;прочитал(а) <a href="стойка/политика" id="политика">политику конфиденциальности</a>.</span></label>
+    <label class="vhod__consent"><input type="checkbox" id="согласие" onchange="сброс()"><span>Даю <a href="согласие" id="согласие-текст">согласие на&nbsp;обработку персональных данных</a>.</span></label>
     <div class="login__alt"><button class="btn" id="кнопка-войти" type="submit"><span class="btn__fill"></span><span class="btn__label">Войти</span><svg class="btn__arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
   </form>
   <div class="login__media">
@@ -1253,8 +1298,8 @@ if('{{читатель}}') $('#читатель').hidden=false;
 // у стойки нет вкладок и кнопки «Назад»: политику показываем поверх входа, а не уводим со страницы
 function окноДок(адрес,запасной){ const о=$('#политика-окно'); о.querySelector('iframe').src=адрес; о.hidden=false;
   if(запасной) fetch(адрес,{method:'HEAD',credentials:'same-origin'}).then(r=>{ if(!r.ok) о.querySelector('iframe').src=запасной; }).catch(()=>{}); }
-$('#политика').addEventListener('click',e=>{ e.preventDefault(); окноДок('/privacy'); });
-$('#согласие-текст').addEventListener('click',e=>{ e.preventDefault(); окноДок('/biblio/согласие','/privacy'); });   // пока отдельной страницы согласия нет, показываем политику
+$('#политика').addEventListener('click',e=>{ e.preventDefault(); окноДок('стойка/политика'); });   // /privacy ведёт на другой домен: берём текст со своего адреса
+$('#согласие-текст').addEventListener('click',e=>{ e.preventDefault(); окноДок('согласие','стойка/политика'); });   // пока отдельной страницы согласия нет, показываем политику
 $('#политика-закрыть').addEventListener('click',()=>{ $('#политика-окно').hidden=true; });
 function сброс(){ $('#ошибка').hidden=true; ['логин','пароль','код'].forEach(i=>$('#'+i).removeAttribute('aria-invalid')); }
 function показПароль(b){ const p=$('#пароль'); const v=p.type==='password'; p.type=v?'text':'password'; b.textContent=v?'Скрыть':'Показать'; b.setAttribute('aria-label',v?'Скрыть пароль':'Показать пароль'); }
