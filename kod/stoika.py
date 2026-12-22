@@ -840,7 +840,7 @@ from starlette.concurrency import run_in_threadpool as _в_потоке   # noqa
 async def стойка_добавить(данные: dict, request: Request):
     об = str(данные.get("обложка") or "").strip()
     isbn = str(данные.get("isbn") or "").strip()
-    if isbn and not об.startswith(("data:", "обложка/")):
+    if isbn and not (об.startswith("data:") or (об.startswith("обложка/") and not об.startswith("обложка/ol"))):   # обложка/ol-… — лишь копия Open Library, ищем лучше
         try:
             д = await _в_потоке(_обложка_для, isbn, об if об.startswith("https://") else "")
         except Exception:                               # noqa: BLE001 — без обложки книгу всё равно заводим
@@ -863,7 +863,7 @@ def _обложки_фоном() -> None:
             with б.бд() as c:
                 c.execute("CREATE TABLE IF NOT EXISTS стойка_обложки_проба (isbn TEXT PRIMARY KEY, когда REAL NOT NULL)")
                 isbns = [r["isbn"] for r in c.execute(
-                    "SELECT DISTINCT isbn FROM книги WHERE isbn<>'' AND (обложка='' OR обложка LIKE 'https://%') "
+                    "SELECT DISTINCT isbn FROM книги WHERE isbn<>'' AND (обложка='' OR обложка LIKE 'https://%' OR обложка LIKE 'обложка/ol%') "
                     "AND isbn NOT IN (SELECT isbn FROM стойка_обложки_проба WHERE когда>?) LIMIT 300",
                     (time.time() - 30 * 86400,)).fetchall()]
             for isbn in isbns:
@@ -872,7 +872,7 @@ def _обложки_фоном() -> None:
                     c.execute("INSERT OR REPLACE INTO стойка_обложки_проба(isbn, когда) VALUES(?,?)", (isbn, time.time()))
                     if д:
                         ссылка = б._обложка_из(c, д)
-                        c.execute("UPDATE книги SET обложка=? WHERE isbn=? AND (обложка='' OR обложка LIKE 'https://%')", (ссылка, isbn))
+                        c.execute("UPDATE книги SET обложка=? WHERE isbn=? AND (обложка='' OR обложка LIKE 'https://%' OR обложка LIKE 'обложка/ol%')", (ссылка, isbn))
                 time.sleep(5)
         except Exception:                               # noqa: BLE001 — фон не должен ронять сайт
             pass
